@@ -27,7 +27,7 @@ function getGroqConfig() {
   const baseUrl = (
     process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1"
   ).replace(/\/$/, "");
-  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
   if (!apiKey) {
     throw new Error(
@@ -130,7 +130,7 @@ ${input.customerMessage}
       { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
       { role: "user", content: userPrompt },
     ],
-    { jsonMode: true, temperature: 0.2, maxTokens: 1000 }
+    { jsonMode: true, temperature: 0.2, maxTokens: 1500 }
   );
 
   const cleaned = raw
@@ -217,6 +217,6 @@ ${leadContext}`;
       ...recentHistory,
       { role: "user", content: userQuestion },
     ],
-    { temperature: 0.4, maxTokens: 900 }
+    { temperature: 0.4, maxTokens: 1200 }
   );
 }

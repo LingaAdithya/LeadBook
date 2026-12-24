@@ -4,7 +4,7 @@ Shared context and working rules for AI coding agents collaborating on **Leadboo
 
 ## Project Snapshot
 - **Purpose:** Real-estate lead triage desk — intake inquiry → Groq structured analysis & priority scoring (`0–100`, `Hot`/`Warm`/`Cold`) → Supabase persistence → scannable 3-panel UI + grounded per-lead follow-up chat.
-- **Stack:** Next.js 14 (App Router), React 18, TypeScript (strict), Tailwind CSS 3, Zod, `lucide-react`, Groq API (`llama-3.3-70b-versatile` via native `fetch`), Supabase PostgreSQL (`@supabase/supabase-js`).
+- **Stack:** Next.js 14 (App Router), React 18, TypeScript (strict), Tailwind CSS 3, Zod, `lucide-react`, Groq API (`openai/gpt-oss-120b` via native `fetch`), Supabase PostgreSQL (`@supabase/supabase-js`).
 - **Source of truth docs:**
   - Product & setup: [`README.md`](README.md)
   - Visual & anti-slop UI rules: [`DESIGN.md`](DESIGN.md)

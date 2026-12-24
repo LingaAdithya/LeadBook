@@ -1,6 +1,6 @@
 # Leadbook — Real-Estate Lead Desk
 
-**Leadbook** is a full-stack web application that helps real-estate sales teams triage high volumes of incoming leads in seconds. Paste a buyer inquiry or chat transcript, and Leadbook analyzes it with **Groq** (`llama-3.3-70b-versatile`), persists it in **Supabase (PostgreSQL)**, ranks it against every other lead in your pipeline, and gives the salesperson a grounded per-lead follow-up assistant.
+**Leadbook** is a full-stack web application that helps real-estate sales teams triage high volumes of incoming leads in seconds. Paste a buyer inquiry or chat transcript, and Leadbook analyzes it with **Groq** (`openai/gpt-oss-120b`), persists it in **Supabase (PostgreSQL)**, ranks it against every other lead in your pipeline, and gives the salesperson a grounded per-lead follow-up assistant.
 
 ---
 
@@ -33,7 +33,7 @@ Leadbook answers three questions in under 5 seconds:
 flowchart LR
   UI["Next.js Client Workspace\n(LeadDashboard · LeadBrief · LeadCopilot)"]
   API["Next.js App Router API\n(/api/leads, /api/leads/[id], /chat, /seed)"]
-  GROQ["Groq API\n(llama-3.3-70b-versatile · JSON Mode)"]
+  GROQ["Groq API\n(openai/gpt-oss-120b · JSON Mode)"]
   DB["Supabase PostgreSQL\n(leads & lead_messages)"]
 
   UI <-->|REST / JSON| API
@@ -68,7 +68,7 @@ The AI assigns every lead an integer score from `0` to `100` using a four-factor
 - **Styling:** Tailwind CSS 3 (`Inter` + `IBM Plex Mono` with tabular numerals)
 - **Icons:** `lucide-react`
 - **Validation:** Zod
-- **AI Inference:** Groq API (`llama-3.3-70b-versatile`, OpenAI-compatible REST via native `fetch`)
+- **AI Inference:** Groq API (`openai/gpt-oss-120b`, OpenAI-compatible REST via native `fetch`)
 - **Database:** Supabase (PostgreSQL via `@supabase/supabase-js`)
 
 ---
@@ -124,7 +124,7 @@ Fill in your credentials:
 ```env
 GROQ_API_KEY=gsk_your-groq-api-key
 GROQ_BASE_URL=https://api.groq.com/openai/v1
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-secret-or-service-role-key
@@ -132,7 +132,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-secret-or-service-role-key
 
 > **Where to find the Supabase key:** In **Project Settings → API Keys**, copy your **Secret key** (`sb_secret_...`) from the new tab, or reveal **`service_role`** under **Legacy anon, service_role API keys**.
 >
-> **Groq free-tier tip:** `llama-3.3-70b-versatile` gives the best analysis and reply quality. If you hit rate limits during heavy testing, switch `GROQ_MODEL` to `llama-3.1-8b-instant`.
+> **Groq free-tier tip:** `openai/gpt-oss-120b` gives the best analysis and reply quality. If you hit rate limits during heavy testing, switch `GROQ_MODEL` to `openai/gpt-oss-20b`.
 
 ### 5. Run locally
 ```bash
