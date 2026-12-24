@@ -41,7 +41,10 @@ Update these files together so TypeScript, runtime validation, prompts, and seed
 5. Relevant UI components (`LeadBrief.tsx`, `LeadIntakeModal.tsx`, `LeadDashboard.tsx`)
 
 ### Changing the prioritization rubric
-Edit `ANALYSIS_SYSTEM_PROMPT` in `src/lib/groq.ts` and update the rubric table in `README.md` to match.
+Edit deterministic weights in `src/lib/scoring.ts` (and the fixed `OBJECTION_TAXONOMY`), update `ANALYSIS_SYSTEM_PROMPT` in `src/lib/groq.ts`, and keep the rubric table in `README.md` aligned.
+
+### Adding or updating MCP tools
+Add the tool definition and handler in `src/app/api/mcp/route.ts`, strictly enforce `verified.ownerId` and `verified.scope` (`read` vs `read_write`), keep `logMcpAudit(...)` on every outcome, and document it in `README.md` and `AGENTS.md`.
 
 ### Making UI / styling changes
 Follow [`DESIGN.md`](DESIGN.md) — preserve the warm-stone palette, hairline borders, forest-green accent, and `IBM Plex Mono` tabular numerals.

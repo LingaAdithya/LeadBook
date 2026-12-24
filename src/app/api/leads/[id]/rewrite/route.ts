@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { rewriteResponseWithAngle } from "@/lib/groq";
+import { indexLeadChunks } from "@/lib/rag";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   type LeadRow,
@@ -13,6 +15,9 @@ export async function POST(
   req: NextRequest,
   context: { params: { id: string } }
 ) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const { id } = context.params;
     const body = await req.json();
@@ -30,6 +35,7 @@ export async function POST(
       .from("leads")
       .select("*")
       .eq("id", id)
+      .eq("owner_id", user.id)
       .single();
 
     if (leadError || !leadData) {
@@ -50,6 +56,7 @@ export async function POST(
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
+      .eq("owner_id", user.id)
       .select("*")
       .single();
 
@@ -60,7 +67,10 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ lead: mapLeadRow(updatedData as LeadRow) });
+    const updatedLead = mapLeadRow(updatedData as LeadRow);
+    await indexLeadChunks(updatedLead, user.id);
+
+    return NextResponse.json({ lead: updatedLead });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to rewrite response";

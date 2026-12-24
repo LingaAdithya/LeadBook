@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { reEvaluateLeadWithNote } from "@/lib/groq";
+import { indexLeadChunks, indexLeadUpdateChunk } from "@/lib/rag";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   type LeadRow,
@@ -15,6 +17,9 @@ export async function POST(
   req: NextRequest,
   context: { params: { id: string } }
 ) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const { id } = context.params;
     const body = await req.json();
@@ -31,11 +36,17 @@ export async function POST(
 
     const [{ data: leadData, error: leadError }, { data: updatesData }] =
       await Promise.all([
-        supabase.from("leads").select("*").eq("id", id).single(),
+        supabase
+          .from("leads")
+          .select("*")
+          .eq("id", id)
+          .eq("owner_id", user.id)
+          .single(),
         supabase
           .from("lead_updates")
           .select("*")
           .eq("lead_id", id)
+          .eq("owner_id", user.id)
           .order("created_at", { ascending: false })
           .limit(5),
       ]);
@@ -76,12 +87,14 @@ export async function POST(
           updated_at: new Date().toISOString(),
         })
         .eq("id", id)
+        .eq("owner_id", user.id)
         .select("*")
         .single(),
       supabase
         .from("lead_updates")
         .insert({
           lead_id: id,
+          owner_id: user.id,
           note: parsed.data.note,
           previous_score: currentLead.priorityScore,
           new_score: result.priorityScore,
@@ -108,9 +121,17 @@ export async function POST(
       );
     }
 
+    const updatedLead = mapLeadRow(updatedLeadData as LeadRow);
+    const updateEntry = mapLeadUpdateRow(auditData as LeadUpdateRow);
+
+    await Promise.all([
+      indexLeadChunks(updatedLead, user.id),
+      indexLeadUpdateChunk(updatedLead.id, user.id, updateEntry),
+    ]);
+
     return NextResponse.json({
-      lead: mapLeadRow(updatedLeadData as LeadRow),
-      update: mapLeadUpdateRow(auditData as LeadUpdateRow),
+      lead: updatedLead,
+      update: updateEntry,
     });
   } catch (err) {
     const message =

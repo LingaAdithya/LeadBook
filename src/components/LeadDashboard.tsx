@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { KeyRound, Loader2, LogOut, Plus, Search } from "lucide-react";
 import { buildLeadClusters, computeObjectionStats } from "@/lib/intelligence";
 import type {
   ChatMessage,
@@ -15,6 +16,7 @@ import { ClusterSprintView } from "./ClusterSprintView";
 import { LeadBrief } from "./LeadBrief";
 import { LeadCopilot } from "./LeadCopilot";
 import { LeadIntakeModal } from "./LeadIntakeModal";
+import { McpSettingsModal } from "./McpSettingsModal";
 import { PlaybookView } from "./PlaybookView";
 import { PriorityBadge } from "./PriorityBadge";
 
@@ -22,6 +24,7 @@ type FilterTier = "All" | PriorityTier;
 type WorkspaceTab = "queue" | "sprint" | "playbook";
 
 export function LeadDashboard() {
+  const router = useRouter();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [playbookEntries, setPlaybookEntries] = useState<
     ObjectionPlaybookEntry[]
@@ -36,10 +39,14 @@ export function LeadDashboard() {
   const [filterTier, setFilterTier] = useState<FilterTier>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isMcpOpen, setIsMcpOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"brief" | "copilot">("brief");
 
   const [messagesByLead, setMessagesByLead] = useState<
     Record<string, ChatMessage[]>
+  >({});
+  const [sourcesByMessageId, setSourcesByMessageId] = useState<
+    Record<string, string[]>
   >({});
   const [updatesByLead, setUpdatesByLead] = useState<
     Record<string, LeadUpdate[]>
@@ -198,12 +205,20 @@ export function LeadDashboard() {
         return;
       }
 
+      const assistantMsg = data.assistantMessage as ChatMessage;
+      if (Array.isArray(data.sources) && data.sources.length > 0) {
+        setSourcesByMessageId((prev) => ({
+          ...prev,
+          [assistantMsg.id]: data.sources as string[],
+        }));
+      }
+
       setMessagesByLead((prev) => ({
         ...prev,
         [selectedId]: [
           ...(prev[selectedId] || []),
           data.userMessage as ChatMessage,
-          data.assistantMessage as ChatMessage,
+          assistantMsg,
         ],
       }));
     } catch {
@@ -406,12 +421,21 @@ export function LeadDashboard() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {leads.length > 0 && (
-            <span className="hidden font-mono text-[11px] text-ink-muted md:inline">
+            <span className="mr-1 hidden font-mono text-[11px] text-ink-muted md:inline">
               {counts.Hot} hot · {counts.Warm} warm · {counts.Cold} cold
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setIsMcpOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+            title="Agent / MCP API tokens"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">MCP</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
@@ -419,6 +443,19 @@ export function LeadDashboard() {
           >
             <Plus className="h-3.5 w-3.5" />
             New lead
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              router.push("/login");
+              router.refresh();
+            }}
+            className="inline-flex items-center rounded-md border border-line p-1.5 text-ink-muted transition hover:border-line-strong hover:text-ink"
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
@@ -637,6 +674,7 @@ export function LeadDashboard() {
                 <LeadCopilot
                   lead={activeLead}
                   messages={messagesByLead[activeLead.id] || []}
+                  sourcesByMessageId={sourcesByMessageId}
                   loadingMessages={loadingDetails}
                   sending={sendingChat}
                   error={chatError}
@@ -683,6 +721,11 @@ export function LeadDashboard() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onCreated={handleLeadCreated}
+      />
+
+      <McpSettingsModal
+        isOpen={isMcpOpen}
+        onClose={() => setIsMcpOpen(false)}
       />
     </div>
   );

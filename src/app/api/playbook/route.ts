@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { normalizeObjectionTag } from "@/lib/intelligence";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
@@ -10,11 +11,15 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .from("objection_playbooks")
       .select("*")
+      .eq("owner_id", user.id)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -32,6 +37,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const body = await req.json();
     const parsed = SaveWinningAngleSchema.safeParse(body);
@@ -55,6 +63,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await supabase
       .from("objection_playbooks")
       .insert({
+        owner_id: user.id,
         tag,
         winning_angle: parsed.data.winningAngle,
         source_lead_id: parsed.data.sourceLeadId ?? null,

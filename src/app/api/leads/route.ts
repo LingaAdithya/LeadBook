@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { analyzeLeadWithGroq } from "@/lib/groq";
+import { indexLeadChunks } from "@/lib/rag";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   CreateLeadInputSchema,
@@ -11,11 +13,15 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .from("leads")
       .select("*")
+      .eq("owner_id", user.id)
       .order("priority_score", { ascending: false })
       .order("created_at", { ascending: false });
 
@@ -33,6 +39,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const body = await req.json();
     const parsed = CreateLeadInputSchema.safeParse(body);
@@ -54,6 +63,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await supabase
       .from("leads")
       .insert({
+        owner_id: user.id,
         name: input.name,
         location: input.location,
         property_requirement: input.propertyRequirement,
@@ -83,10 +93,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json(
-      { lead: mapLeadRow(data as LeadRow) },
-      { status: 201 }
-    );
+    const lead = mapLeadRow(data as LeadRow);
+    // Index compact chunks for RAG retrieval (best-effort)
+    await indexLeadChunks(lead, user.id);
+
+    return NextResponse.json({ lead }, { status: 201 });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to create and analyze lead";

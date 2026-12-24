@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BookmarkPlus, Check, Copy, Loader2, Send } from "lucide-react";
 import { formatObjectionTag } from "@/lib/intelligence";
 import type { ChatMessage, Lead } from "@/lib/types";
+import { SafeMarkdown } from "./SafeMarkdown";
 
 const QUICK_PROMPTS = [
   "What should I emphasize on the call?",
@@ -15,6 +16,7 @@ const QUICK_PROMPTS = [
 interface LeadCopilotProps {
   lead: Lead;
   messages: ChatMessage[];
+  sourcesByMessageId: Record<string, string[]>;
   loadingMessages: boolean;
   sending: boolean;
   error: string | null;
@@ -25,6 +27,7 @@ interface LeadCopilotProps {
 export function LeadCopilot({
   lead,
   messages,
+  sourcesByMessageId,
   loadingMessages,
   sending,
   error,
@@ -52,7 +55,8 @@ export function LeadCopilot({
 
   const handleCopy = async (id: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      const cleaned = text.replace(/^>\s?/gm, "").trim();
+      await navigator.clipboard.writeText(cleaned);
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 1600);
     } catch {
@@ -62,7 +66,8 @@ export function LeadCopilot({
 
   const handleSaveAngle = async (msg: ChatMessage) => {
     const tag = selectedTag || lead.objectionTags[0] || "general-objection";
-    await onSaveWinningAngle(tag, msg.content);
+    const cleaned = msg.content.replace(/^>\s?/gm, "").trim();
+    await onSaveWinningAngle(tag, cleaned);
     setSavingMsgId(null);
     setSavedMsgId(msg.id);
     setTimeout(() => setSavedMsgId(null), 2000);
@@ -74,7 +79,7 @@ export function LeadCopilot({
       <div className="border-b border-line bg-surface px-4 py-3">
         <h2 className="text-xs font-semibold text-ink">Follow-up assistant</h2>
         <p className="truncate text-[11px] text-ink-muted">
-          Context: {lead.name} · {lead.budget}
+          RAG context: {lead.name} · {lead.budget}
         </p>
       </div>
 
@@ -88,7 +93,7 @@ export function LeadCopilot({
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col justify-center">
             <p className="text-xs font-medium text-ink-secondary">
-              Ask about {lead.name}&apos;s brief, objections, or next reply.
+              Crisp call prep &amp; replies grounded in {lead.name}&apos;s data.
             </p>
             <div className="mt-3 space-y-1.5">
               {QUICK_PROMPTS.map((prompt) => (
@@ -108,22 +113,29 @@ export function LeadCopilot({
           <div className="space-y-3.5">
             {messages.map((msg) => {
               const isUser = msg.role === "user";
+              const sources = sourcesByMessageId[msg.id];
+
               return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
                 >
                   <div
-                    className={`max-w-[90%] rounded-md px-3 py-2 text-xs leading-relaxed ${
+                    className={`max-w-[94%] rounded-md px-3 py-2 ${
                       isUser
-                        ? "bg-ink text-white"
+                        ? "bg-ink text-xs leading-relaxed text-white"
                         : "border border-line bg-surface text-ink"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    {isUser ? (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    ) : (
+                      <SafeMarkdown content={msg.content} />
+                    )}
                   </div>
+
                   {!isUser && (
-                    <div className="mt-1 flex items-center gap-3">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         type="button"
                         onClick={() => handleCopy(msg.id, msg.content)}
@@ -157,6 +169,12 @@ export function LeadCopilot({
                         <BookmarkPlus className="h-3 w-3" />
                         {savedMsgId === msg.id ? "Saved" : "Save angle"}
                       </button>
+
+                      {sources && sources.length > 0 && (
+                        <span className="font-mono text-[9px] text-ink-muted">
+                          via {sources.join(" · ")}
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -192,7 +210,7 @@ export function LeadCopilot({
             {sending && (
               <div className="flex items-center gap-2 text-xs text-ink-muted">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Drafting...
+                Retrieving context &amp; drafting...
               </div>
             )}
 

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { chatAboutLeadWithGroq } from "@/lib/groq";
+import { retrieveLeadContext } from "@/lib/rag";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   ChatRequestSchema,
@@ -15,6 +17,9 @@ export async function POST(
   req: NextRequest,
   context: { params: { id: string } }
 ) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const { id } = context.params;
     const body = await req.json();
@@ -29,15 +34,24 @@ export async function POST(
 
     const supabase = getSupabaseClient();
 
-    const [{ data: leadData, error: leadError }, { data: historyData, error: historyError }] =
-      await Promise.all([
-        supabase.from("leads").select("*").eq("id", id).single(),
-        supabase
-          .from("lead_messages")
-          .select("*")
-          .eq("lead_id", id)
-          .order("created_at", { ascending: true }),
-      ]);
+    const [
+      { data: leadData, error: leadError },
+      { data: historyData, error: historyError },
+    ] = await Promise.all([
+      supabase
+        .from("leads")
+        .select("*")
+        .eq("id", id)
+        .eq("owner_id", user.id)
+        .single(),
+      supabase
+        .from("lead_messages")
+        .select("*")
+        .eq("lead_id", id)
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(6),
+    ]);
 
     if (leadError || !leadData) {
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
@@ -51,12 +65,23 @@ export async function POST(
     }
 
     const lead = mapLeadRow(leadData as LeadRow);
-    const history = (historyData as LeadMessageRow[]).map(mapMessageRow);
+    const history = (historyData as LeadMessageRow[])
+      .map(mapMessageRow)
+      .reverse();
+
+    // Retrieve only top 4 relevant context chunks (strictly scoped by owner_id + lead_id)
+    const { chunks, sources } = await retrieveLeadContext({
+      lead,
+      ownerId: user.id,
+      query: parsed.data.message,
+      limit: 4,
+    });
 
     const { data: userMsgData, error: userInsertError } = await supabase
       .from("lead_messages")
       .insert({
         lead_id: id,
+        owner_id: user.id,
         role: "user",
         content: parsed.data.message,
       })
@@ -70,17 +95,19 @@ export async function POST(
       );
     }
 
-    const replyText = await chatAboutLeadWithGroq(
+    const replyText = await chatAboutLeadWithGroq({
       lead,
+      retrievedChunks: chunks,
       history,
-      parsed.data.message
-    );
+      userQuestion: parsed.data.message,
+    });
 
     const { data: assistantMsgData, error: assistantInsertError } =
       await supabase
         .from("lead_messages")
         .insert({
           lead_id: id,
+          owner_id: user.id,
           role: "assistant",
           content: replyText,
         })
@@ -101,6 +128,7 @@ export async function POST(
     return NextResponse.json({
       userMessage: mapMessageRow(userMsgData as LeadMessageRow),
       assistantMessage: mapMessageRow(assistantMsgData as LeadMessageRow),
+      sources,
     });
   } catch (err) {
     const message =

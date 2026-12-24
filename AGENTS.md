@@ -40,5 +40,9 @@ npm run lint
 npm run build
 ```
 
-## Known Scope / Future Work
-- No user authentication yet (single shared workspace via `SUPABASE_SERVICE_ROLE_KEY`). For multi-user production deployments, add Supabase Auth, `owner_id`/`team_id` columns, and scoped RLS policies in `supabase/schema.sql`.
+## Known Scope / Security Architecture
+- **Auth & multi-user isolation:** Protected by Supabase Auth session cookies (`src/lib/auth.ts`, `src/middleware.ts`, `/login`). Every API route calls `requireApiUser()` and scopes queries by `owner_id`.
+- **Hybrid scoring:** `src/lib/scoring.ts` computes timeline (`/35`), budget (`/20`), and objection risk (`/15`) deterministically so prompt injection cannot inflate scores. LLM estimates `intentScore` (`/30`) + subtext + taxonomy-clamped tags.
+- **RAG (`src/lib/rag.ts`):** Zero-external-key PostgreSQL `tsvector` + tag hybrid retriever (`lead_chunks`), pre-filtered by `owner_id` + `lead_id`. Ready to swap in `pgvector` embeddings later.
+- **MCP (`src/app/api/mcp/route.ts`):** JSON-RPC 2.0 endpoint authenticated via SHA-256 hashed per-user Bearer tokens (`mcp_tokens`), explicit `read` vs `read_write` scopes, allowlisted tools only, and full audit log (`mcp_audit_logs`).
+- **Prompt-injection hardening:** Untrusted buyer text & call notes wrapped in `<untrusted_customer_data>`, text-only built-in chat (zero tools), XSS-safe markdown renderer (`SafeMarkdown.tsx`).

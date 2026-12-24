@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { generateClusterBrief } from "@/lib/groq";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
@@ -10,6 +11,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const body = await req.json();
     const parsed = ClusterBriefRequestSchema.safeParse(body);
@@ -25,6 +29,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await supabase
       .from("leads")
       .select("*")
+      .eq("owner_id", user.id)
       .in("id", parsed.data.leadIds);
 
     if (error) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   type LeadMessageRow,
@@ -15,6 +16,9 @@ export async function GET(
   _req: NextRequest,
   context: { params: { id: string } }
 ) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const { id } = context.params;
     const supabase = getSupabaseClient();
@@ -24,16 +28,23 @@ export async function GET(
       { data: msgData, error: msgError },
       { data: updateData },
     ] = await Promise.all([
-      supabase.from("leads").select("*").eq("id", id).single(),
+      supabase
+        .from("leads")
+        .select("*")
+        .eq("id", id)
+        .eq("owner_id", user.id)
+        .single(),
       supabase
         .from("lead_messages")
         .select("*")
         .eq("lead_id", id)
+        .eq("owner_id", user.id)
         .order("created_at", { ascending: true }),
       supabase
         .from("lead_updates")
         .select("*")
         .eq("lead_id", id)
+        .eq("owner_id", user.id)
         .order("created_at", { ascending: false }),
     ]);
 
@@ -63,11 +74,18 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: { id: string } }
 ) {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const { id } = context.params;
     const supabase = getSupabaseClient();
 
-    const { error } = await supabase.from("leads").delete().eq("id", id);
+    const { error } = await supabase
+      .from("leads")
+      .delete()
+      .eq("id", id)
+      .eq("owner_id", user.id);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

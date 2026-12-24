@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/auth";
+import { indexLeadChunks } from "@/lib/rag";
 import {
   SEED_LEAD_UPDATES,
   SEED_LEADS,
@@ -10,12 +12,16 @@ import { type LeadRow, mapLeadRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function POST() {
+  const { user, error: authError } = await requireApiUser();
+  if (authError) return authError;
+
   try {
     const supabase = getSupabaseClient();
 
     const { count, error: countError } = await supabase
       .from("leads")
-      .select("*", { count: "exact", head: true });
+      .select("*", { count: "exact", head: true })
+      .eq("owner_id", user.id);
 
     if (countError) {
       return NextResponse.json({ error: countError.message }, { status: 500 });
@@ -25,6 +31,7 @@ export async function POST() {
       const { data: existing, error: fetchError } = await supabase
         .from("leads")
         .select("*")
+        .eq("owner_id", user.id)
         .order("priority_score", { ascending: false })
         .order("created_at", { ascending: false });
 
@@ -34,14 +41,19 @@ export async function POST() {
 
       return NextResponse.json({
         seeded: false,
-        message: "Database already contains leads.",
+        message: "Workspace already contains leads.",
         leads: (existing as LeadRow[]).map(mapLeadRow),
       });
     }
 
+    const ownedLeads = SEED_LEADS.map((lead) => ({
+      ...lead,
+      owner_id: user.id,
+    }));
+
     const { data, error } = await supabase
       .from("leads")
-      .insert(SEED_LEADS)
+      .insert(ownedLeads)
       .select("*");
 
     if (error) {
@@ -54,12 +66,12 @@ export async function POST() {
       idByName.set(row.name, row.id);
     }
 
-    // Seed sample audit trail entries & winning angles (best-effort if tables exist)
     const updateInserts = SEED_LEAD_UPDATES.map((u) => {
       const leadId = idByName.get(u.leadName);
       if (!leadId) return null;
       return {
         lead_id: leadId,
+        owner_id: user.id,
         note: u.note,
         previous_score: u.previous_score,
         new_score: u.new_score,
@@ -75,6 +87,7 @@ export async function POST() {
     }
 
     const playbookInserts = SEED_PLAYBOOK_ENTRIES.map((p) => ({
+      owner_id: user.id,
       tag: p.tag,
       winning_angle: p.winning_angle,
       source_lead_id: p.leadName ? idByName.get(p.leadName) ?? null : null,
@@ -84,11 +97,13 @@ export async function POST() {
       await supabase.from("objection_playbooks").insert(playbookInserts);
     }
 
-    const sorted = insertedRows
+    const mapped = insertedRows
       .map(mapLeadRow)
       .sort((a, b) => b.priorityScore - a.priorityScore);
 
-    return NextResponse.json({ seeded: true, leads: sorted }, { status: 201 });
+    await Promise.all(mapped.map((l) => indexLeadChunks(l, user.id)));
+
+    return NextResponse.json({ seeded: true, leads: mapped }, { status: 201 });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to seed demo leads";
