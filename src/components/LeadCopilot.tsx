@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, Loader2, Send } from "lucide-react";
+import type { ChatMessage, Lead } from "@/lib/types";
+
+const QUICK_PROMPTS = [
+  "What should I emphasize on the call?",
+  "Make my reply more assertive",
+  "How should I handle their main objection?",
+  "Draft a short WhatsApp follow-up",
+];
+
+interface LeadCopilotProps {
+  lead: Lead;
+  messages: ChatMessage[];
+  loadingMessages: boolean;
+  sending: boolean;
+  error: string | null;
+  onSend: (text: string) => void;
+}
+
+export function LeadCopilot({
+  lead,
+  messages,
+  loadingMessages,
+  sending,
+  error,
+  onSend,
+}: LeadCopilotProps) {
+  const [input, setInput] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending]);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed || sending) return;
+    setInput("");
+    onSend(trimmed);
+  };
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-canvas">
+      {/* Header */}
+      <div className="border-b border-line bg-surface px-4 py-3">
+        <h2 className="text-xs font-semibold text-ink">Follow-up assistant</h2>
+        <p className="truncate text-[11px] text-ink-muted">
+          Context: {lead.name} · {lead.budget}
+        </p>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        {loadingMessages ? (
+          <div className="flex h-full items-center justify-center gap-2 text-xs text-ink-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Loading thread...
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full flex-col justify-center">
+            <p className="text-xs font-medium text-ink-secondary">
+              Ask about {lead.name}&apos;s brief, objections, or next reply.
+            </p>
+            <div className="mt-3 space-y-1.5">
+              {QUICK_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => onSend(prompt)}
+                  disabled={sending}
+                  className="block w-full rounded-md border border-line bg-surface px-3 py-2 text-left text-xs text-ink transition hover:border-line-strong hover:bg-subtle/60 disabled:opacity-50"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            {messages.map((msg) => {
+              const isUser = msg.role === "user";
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`max-w-[90%] rounded-md px-3 py-2 text-xs leading-relaxed ${
+                      isUser
+                        ? "bg-ink text-white"
+                        : "border border-line bg-surface text-ink"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  </div>
+                  {!isUser && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(msg.id, msg.content)}
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted transition hover:text-ink"
+                    >
+                      {copiedId === msg.id ? (
+                        <>
+                          <Check className="h-3 w-3 text-accent" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {sending && (
+              <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Drafting...
+              </div>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
+        )}
+      </div>
+
+      {/* Quick prompts row once conversation starts */}
+      {messages.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto border-t border-line bg-surface px-3 py-2">
+          {QUICK_PROMPTS.slice(0, 3).map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              disabled={sending}
+              onClick={() => onSend(prompt)}
+              className="shrink-0 rounded border border-line bg-canvas px-2 py-1 text-[11px] text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-50"
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {error && (
+        <div className="mx-3 mb-2 rounded border border-[#FECDCA] bg-[#FEF3F2] px-3 py-1.5 text-xs text-[#B42318]">
+          {error}
+        </div>
+      )}
+
+      {/* Composer */}
+      <form
+        onSubmit={handleSubmit}
+        className="border-t border-line bg-surface p-3"
+      >
+        <div className="flex items-end gap-2 rounded-md border border-line bg-surface p-1 focus-within:border-accent">
+          <textarea
+            rows={1}
+            placeholder="Ask a follow-up question..."
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmit(e);
+              }
+            }}
+            className="max-h-24 flex-1 resize-none bg-transparent px-2 py-1.5 text-xs text-ink placeholder:text-ink-muted/70 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || sending}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Send message"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
