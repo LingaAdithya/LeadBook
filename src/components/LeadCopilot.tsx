@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { BookmarkPlus, Check, Copy, Loader2, Send } from "lucide-react";
+import { BookmarkPlus, Check, Copy, Loader2, Send, X } from "lucide-react";
 import { formatObjectionTag } from "@/lib/intelligence";
 import type { ChatMessage, Lead } from "@/lib/types";
 import { SafeMarkdown } from "./SafeMarkdown";
@@ -22,6 +22,7 @@ interface LeadCopilotProps {
   error: string | null;
   onSend: (text: string) => void;
   onSaveWinningAngle: (tag: string, text: string) => Promise<void>;
+  onClose?: () => void;
 }
 
 export function LeadCopilot({
@@ -33,6 +34,7 @@ export function LeadCopilot({
   error,
   onSend,
   onSaveWinningAngle,
+  onClose,
 }: LeadCopilotProps) {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -76,11 +78,26 @@ export function LeadCopilot({
   return (
     <div className="flex h-full flex-col bg-canvas">
       {/* Header */}
-      <div className="border-b border-line bg-surface px-4 py-3">
-        <h2 className="text-xs font-semibold text-ink">Follow-up assistant</h2>
-        <p className="truncate text-[11px] text-ink-muted">
-          RAG context: {lead.name} · {lead.budget}
-        </p>
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-xs font-semibold text-ink">
+            Follow-up assistant
+          </h2>
+          <p className="truncate text-[11px] text-ink-muted">
+            RAG context: {lead.name} · {lead.budget}
+          </p>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-ink-muted transition hover:bg-subtle hover:text-ink"
+            title="Close assistant (Esc)"
+            aria-label="Close assistant"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Messages */}

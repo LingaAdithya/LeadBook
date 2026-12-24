@@ -40,7 +40,8 @@ export function LeadDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMcpOpen, setIsMcpOpen] = useState(false);
-  const [mobileView, setMobileView] = useState<"brief" | "copilot">("brief");
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [mobileShowBrief, setMobileShowBrief] = useState(false);
 
   const [messagesByLead, setMessagesByLead] = useState<
     Record<string, ChatMessage[]>
@@ -158,6 +159,16 @@ export function LeadDashboard() {
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isCopilotOpen) {
+        setIsCopilotOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isCopilotOpen]);
+
   const handleLeadCreated = (lead: Lead) => {
     setLeads((prev) =>
       [lead, ...prev].sort((a, b) => b.priorityScore - a.priorityScore)
@@ -167,7 +178,8 @@ export function LeadDashboard() {
     setUpdatesByLead((prev) => ({ ...prev, [lead.id]: [] }));
     setFilterTier("All");
     setWorkspaceTab("queue");
-    setMobileView("brief");
+    setMobileShowBrief(true);
+    setIsCopilotOpen(false);
   };
 
   const handleDeleteLead = async (id: string) => {
@@ -191,7 +203,7 @@ export function LeadDashboard() {
     if (!selectedId) return;
     setChatError(null);
     setSendingChat(true);
-    setMobileView("copilot");
+    setIsCopilotOpen(true);
 
     try {
       const res = await fetch(`/api/leads/${selectedId}/chat`, {
@@ -314,7 +326,8 @@ export function LeadDashboard() {
   const handleOpenLeadFromView = (leadId: string) => {
     setSelectedId(leadId);
     setWorkspaceTab("queue");
-    setMobileView("brief");
+    setMobileShowBrief(true);
+    setIsCopilotOpen(false);
   };
 
   const filteredLeads = useMemo(() => {
@@ -360,20 +373,47 @@ export function LeadDashboard() {
     [leads, selectedId]
   );
 
+  const activeIndex = useMemo(
+    () => filteredLeads.findIndex((l) => l.id === selectedId),
+    [filteredLeads, selectedId]
+  );
+
+  const handlePrevLead =
+    activeIndex > 0
+      ? () => {
+          setSelectedId(filteredLeads[activeIndex - 1].id);
+          setChatError(null);
+        }
+      : undefined;
+
+  const handleNextLead =
+    activeIndex >= 0 && activeIndex < filteredLeads.length - 1
+      ? () => {
+          setSelectedId(filteredLeads[activeIndex + 1].id);
+          setChatError(null);
+        }
+      : undefined;
+
+  const leadPositionLabel =
+    activeIndex >= 0 ? `${activeIndex + 1}/${filteredLeads.length}` : undefined;
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
       {/* Top bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-surface px-4 lg:px-5">
-        <div className="flex items-center gap-5">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2 sm:h-12 sm:flex-nowrap sm:px-4 lg:px-5">
+        <div className="flex items-center gap-3 sm:gap-5">
           <span className="text-sm font-semibold tracking-tight text-ink">
             Leadbook
           </span>
 
-          <nav className="flex items-center gap-1" aria-label="Workspace views">
+          <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Workspace views">
             <button
               type="button"
-              onClick={() => setWorkspaceTab("queue")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              onClick={() => {
+                setWorkspaceTab("queue");
+                setMobileShowBrief(false);
+              }}
+              className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
                 workspaceTab === "queue"
                   ? "bg-subtle text-ink"
                   : "text-ink-secondary hover:text-ink"
@@ -381,7 +421,7 @@ export function LeadDashboard() {
             >
               Queue
               {leads.length > 0 && (
-                <span className="ml-1.5 font-mono text-[11px] text-ink-muted">
+                <span className="ml-1 font-mono text-[11px] text-ink-muted">
                   {counts.All}
                 </span>
               )}
@@ -389,15 +429,16 @@ export function LeadDashboard() {
             <button
               type="button"
               onClick={() => setWorkspaceTab("sprint")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
                 workspaceTab === "sprint"
                   ? "bg-subtle text-ink"
                   : "text-ink-secondary hover:text-ink"
               }`}
             >
-              Call sprint
+              <span className="sm:hidden">Sprint</span>
+              <span className="hidden sm:inline">Call sprint</span>
               {multiClusterCount > 0 && (
-                <span className="ml-1.5 font-mono text-[11px] text-ink-muted">
+                <span className="ml-1 font-mono text-[11px] text-ink-muted">
                   {multiClusterCount}
                 </span>
               )}
@@ -405,7 +446,7 @@ export function LeadDashboard() {
             <button
               type="button"
               onClick={() => setWorkspaceTab("playbook")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
                 workspaceTab === "playbook"
                   ? "bg-subtle text-ink"
                   : "text-ink-secondary hover:text-ink"
@@ -413,7 +454,7 @@ export function LeadDashboard() {
             >
               Playbook
               {objectionStats.length > 0 && (
-                <span className="ml-1.5 font-mono text-[11px] text-ink-muted">
+                <span className="ml-1 font-mono text-[11px] text-ink-muted">
                   {objectionStats.length}
                 </span>
               )}
@@ -491,9 +532,13 @@ export function LeadDashboard() {
           />
         </div>
       ) : (
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left pane: ranked lead queue */}
-          <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-canvas lg:w-80">
+        <div className="relative flex flex-1 overflow-hidden">
+          {/* Left pane: ranked lead queue (full-width on mobile when brief closed) */}
+          <aside
+            className={`flex w-full shrink-0 flex-col border-r border-line bg-canvas md:w-72 lg:w-80 ${
+              mobileShowBrief && activeLead ? "hidden md:flex" : "flex"
+            }`}
+          >
             <div className="border-b border-line bg-surface p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
@@ -568,6 +613,7 @@ export function LeadDashboard() {
                           onClick={() => {
                             setSelectedId(lead.id);
                             setChatError(null);
+                            setMobileShowBrief(true);
                           }}
                           className={`block w-full border-l-2 px-3.5 py-3 text-left transition ${
                             isActive
@@ -617,45 +663,28 @@ export function LeadDashboard() {
             </div>
           </aside>
 
-          {/* Center + Right */}
+          {/* Center Brief + On-Demand Follow-up Assistant Drawer */}
           {activeLead ? (
-            <main className="flex flex-1 flex-col overflow-hidden xl:flex-row">
-              <div className="flex gap-1 border-b border-line bg-surface px-4 py-2 xl:hidden">
-                <button
-                  type="button"
-                  onClick={() => setMobileView("brief")}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                    mobileView === "brief"
-                      ? "bg-ink text-white"
-                      : "text-ink-secondary hover:bg-subtle"
-                  }`}
-                >
-                  Brief
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileView("copilot")}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                    mobileView === "copilot"
-                      ? "bg-ink text-white"
-                      : "text-ink-secondary hover:bg-subtle"
-                  }`}
-                >
-                  Follow-up assistant
-                </button>
-              </div>
-
-              <section
-                className={`min-w-0 flex-1 overflow-hidden ${
-                  mobileView === "brief" ? "block" : "hidden xl:block"
-                }`}
-              >
+            <main
+              className={`relative flex flex-1 overflow-hidden ${
+                mobileShowBrief ? "flex" : "hidden md:flex"
+              }`}
+            >
+              <section className="min-w-0 flex-1 overflow-hidden">
                 <LeadBrief
                   lead={activeLead}
                   updates={updatesByLead[activeLead.id] || []}
                   loadingUpdates={loadingDetails}
                   objectionStats={objectionStats}
                   onAskCopilot={handleSendChat}
+                  onOpenCopilot={() => setIsCopilotOpen(true)}
+                  onBackToQueue={() => {
+                    setMobileShowBrief(false);
+                    setIsCopilotOpen(false);
+                  }}
+                  onPrevLead={handlePrevLead}
+                  onNextLead={handleNextLead}
+                  leadPositionLabel={leadPositionLabel}
                   onDelete={handleDeleteLead}
                   onLogUpdate={handleLogUpdate}
                   onRewriteWithAngle={handleRewriteWithAngle}
@@ -664,27 +693,33 @@ export function LeadDashboard() {
                 />
               </section>
 
-              <section
-                className={`w-full shrink-0 border-l border-line xl:w-[340px] 2xl:w-[380px] ${
-                  mobileView === "copilot"
-                    ? "flex-1 xl:flex-none"
-                    : "hidden xl:block"
-                }`}
-              >
-                <LeadCopilot
-                  lead={activeLead}
-                  messages={messagesByLead[activeLead.id] || []}
-                  sourcesByMessageId={sourcesByMessageId}
-                  loadingMessages={loadingDetails}
-                  sending={sendingChat}
-                  error={chatError}
-                  onSend={handleSendChat}
-                  onSaveWinningAngle={handleSaveWinningAngle}
-                />
-              </section>
+              {/* On-demand Follow-up Assistant Drawer */}
+              {isCopilotOpen && (
+                <>
+                  {/* Subtle backdrop on mobile/tablet overlay */}
+                  <div
+                    className="fixed inset-0 z-30 bg-ink/30 xl:hidden"
+                    onClick={() => setIsCopilotOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <section className="fixed inset-y-0 right-0 z-40 flex w-full max-w-sm flex-col border-l border-line bg-canvas shadow-lg xl:static xl:z-auto xl:w-[360px] xl:max-w-none xl:shrink-0 xl:shadow-none 2xl:w-[400px]">
+                    <LeadCopilot
+                      lead={activeLead}
+                      messages={messagesByLead[activeLead.id] || []}
+                      sourcesByMessageId={sourcesByMessageId}
+                      loadingMessages={loadingDetails}
+                      sending={sendingChat}
+                      error={chatError}
+                      onSend={handleSendChat}
+                      onSaveWinningAngle={handleSaveWinningAngle}
+                      onClose={() => setIsCopilotOpen(false)}
+                    />
+                  </section>
+                </>
+              )}
             </main>
           ) : (
-            <main className="flex flex-1 flex-col items-center justify-center bg-surface p-8 text-center">
+            <main className="hidden flex-1 flex-col items-center justify-center bg-surface p-8 text-center md:flex">
               <h2 className="text-base font-semibold text-ink">
                 No leads in queue
               </h2>
