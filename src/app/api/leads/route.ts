@@ -3,6 +3,7 @@ import { analyzeLeadWithGroq } from "@/lib/groq";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   CreateLeadInputSchema,
+  deriveClusterKey,
   type LeadRow,
   mapLeadRow,
 } from "@/lib/types";
@@ -68,6 +69,12 @@ export async function POST(req: NextRequest) {
         priority_score: analysis.priorityScore,
         priority_tier: analysis.priorityTier,
         urgency_reason: analysis.urgencyReason,
+        score_breakdown: analysis.scoreBreakdown,
+        subtext_signal: analysis.subtextSignal,
+        objection_tags: analysis.objectionTags,
+        cluster_key:
+          analysis.clusterKey ||
+          deriveClusterKey(input.location, input.propertyRequirement),
       })
       .select("*")
       .single();

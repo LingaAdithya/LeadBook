@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, Loader2, Send } from "lucide-react";
+import { BookmarkPlus, Check, Copy, Loader2, Send } from "lucide-react";
+import { formatObjectionTag } from "@/lib/intelligence";
 import type { ChatMessage, Lead } from "@/lib/types";
 
 const QUICK_PROMPTS = [
@@ -18,6 +19,7 @@ interface LeadCopilotProps {
   sending: boolean;
   error: string | null;
   onSend: (text: string) => void;
+  onSaveWinningAngle: (tag: string, text: string) => Promise<void>;
 }
 
 export function LeadCopilot({
@@ -27,9 +29,13 @@ export function LeadCopilot({
   sending,
   error,
   onSend,
+  onSaveWinningAngle,
 }: LeadCopilotProps) {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savingMsgId, setSavingMsgId] = useState<string | null>(null);
+  const [savedMsgId, setSavedMsgId] = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = useState<string>("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -52,6 +58,14 @@ export function LeadCopilot({
     } catch {
       // Ignore clipboard permission errors
     }
+  };
+
+  const handleSaveAngle = async (msg: ChatMessage) => {
+    const tag = selectedTag || lead.objectionTags[0] || "general-objection";
+    await onSaveWinningAngle(tag, msg.content);
+    setSavingMsgId(null);
+    setSavedMsgId(msg.id);
+    setTimeout(() => setSavedMsgId(null), 2000);
   };
 
   return (
@@ -109,23 +123,67 @@ export function LeadCopilot({
                     <p className="whitespace-pre-wrap">{msg.content}</p>
                   </div>
                   {!isUser && (
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(msg.id, msg.content)}
-                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted transition hover:text-ink"
-                    >
-                      {copiedId === msg.id ? (
-                        <>
-                          <Check className="h-3 w-3 text-accent" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy
-                        </>
-                      )}
-                    </button>
+                    <div className="mt-1 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted transition hover:text-ink"
+                      >
+                        {copiedId === msg.id ? (
+                          <>
+                            <Check className="h-3 w-3 text-accent" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTag(
+                            lead.objectionTags[0] || "general-objection"
+                          );
+                          setSavingMsgId(
+                            savingMsgId === msg.id ? null : msg.id
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-muted transition hover:text-accent"
+                      >
+                        <BookmarkPlus className="h-3 w-3" />
+                        {savedMsgId === msg.id ? "Saved" : "Save angle"}
+                      </button>
+                    </div>
+                  )}
+
+                  {!isUser && savingMsgId === msg.id && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded border border-line bg-surface p-2 text-[11px]">
+                      <select
+                        value={selectedTag}
+                        onChange={(e) => setSelectedTag(e.target.value)}
+                        className="rounded border border-line bg-canvas px-1.5 py-0.5 text-[11px] text-ink focus:border-accent focus:outline-none"
+                      >
+                        {(lead.objectionTags.length > 0
+                          ? lead.objectionTags
+                          : ["general-objection"]
+                        ).map((tag) => (
+                          <option key={tag} value={tag}>
+                            {formatObjectionTag(tag)}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveAngle(msg)}
+                        className="rounded bg-accent px-2 py-0.5 text-[11px] font-medium text-white hover:bg-accent-hover"
+                      >
+                        Save
+                      </button>
+                    </div>
                   )}
                 </div>
               );

@@ -3,7 +3,9 @@ import { getSupabaseClient } from "@/lib/supabase";
 import {
   type LeadMessageRow,
   type LeadRow,
+  type LeadUpdateRow,
   mapLeadRow,
+  mapLeadUpdateRow,
   mapMessageRow,
 } from "@/lib/types";
 
@@ -17,15 +19,23 @@ export async function GET(
     const { id } = context.params;
     const supabase = getSupabaseClient();
 
-    const [{ data: leadData, error: leadError }, { data: msgData, error: msgError }] =
-      await Promise.all([
-        supabase.from("leads").select("*").eq("id", id).single(),
-        supabase
-          .from("lead_messages")
-          .select("*")
-          .eq("lead_id", id)
-          .order("created_at", { ascending: true }),
-      ]);
+    const [
+      { data: leadData, error: leadError },
+      { data: msgData, error: msgError },
+      { data: updateData },
+    ] = await Promise.all([
+      supabase.from("leads").select("*").eq("id", id).single(),
+      supabase
+        .from("lead_messages")
+        .select("*")
+        .eq("lead_id", id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("lead_updates")
+        .select("*")
+        .eq("lead_id", id)
+        .order("created_at", { ascending: false }),
+    ]);
 
     if (leadError || !leadData) {
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
@@ -38,6 +48,9 @@ export async function GET(
     return NextResponse.json({
       lead: mapLeadRow(leadData as LeadRow),
       messages: (msgData as LeadMessageRow[]).map(mapMessageRow),
+      updates: Array.isArray(updateData)
+        ? (updateData as LeadUpdateRow[]).map(mapLeadUpdateRow)
+        : [],
     });
   } catch (err) {
     const message =

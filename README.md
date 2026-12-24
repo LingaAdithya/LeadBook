@@ -20,10 +20,14 @@ Leadbook answers three questions in under 5 seconds:
 | Feature | Description |
 |---|---|
 | **Lead Intake Form** | Captures Name, Location, Property requirement, Budget, Buying timeline, and free-text Customer message / transcript. Includes a *Fill sample* button for fast testing. |
-| **Structured AI Analysis (Groq)** | Calls Groq's OpenAI-compatible Chat Completions API in JSON mode and validates the output with Zod before saving. Generates summary, customer intent, key requirements, objections, recommended next action, suggested response, priority score, priority tier, and urgency reason. |
-| **Prioritized Lead Queue (Supabase)** | Stores all leads in PostgreSQL, ranks them automatically by `priority_score` descending, and supports instant search plus `All / Hot / Warm / Cold` tier filtering. Includes a one-click **Load 6 sample leads** button when the database is empty. |
-| **Grounded Follow-up Assistant** | Per-lead chat persisted in Supabase (`lead_messages`). Injects the active lead's details, analysis, objections, suggested reply, and recent thread history so answers stay specific to *that* buyer (e.g., *"What should I emphasize on the call?"*, *"Make my reply more assertive"*). |
-| **Scannable, Restrained UI** | 3-panel master-detail workspace built for speed: ranked queue on the left, structured 5-second brief in the center, and follow-up assistant on the right (with compact tab switching on smaller screens). See [`DESIGN.md`](DESIGN.md) for the full design system. |
+| **Structured AI Analysis (Groq)** | Calls Groq's OpenAI-compatible Chat Completions API in JSON mode and validates the output with Zod before saving. Generates summary, customer intent, key requirements, objections, normalized objection tags, recommended next action, suggested response, priority score, score breakdown, subtext signal, cluster key, and urgency reason. |
+| **Dynamic Score Re-ranking & Audit Trail** | Breaks every score into 4 weighted factors (timeline `/35`, intent `/30`, budget `/20`, objection risk `/15`) with 1-line reasons. Logging a call/update note re-evaluates the lead with Groq, refreshes its next action and reply, records a timestamped delta (`previous → new`), and automatically re-ranks the queue. |
+| **Objection Playbook & Micro-Battlecard** | Extracts normalized objection tags across all leads, tracks frequency, lets reps mark any suggested response or chat reply as a winning angle, and provides one-click reply rewrites around that angle in both the lead brief and the **Playbook** view. |
+| **Ghosting / Contradiction Radar** | Compares stated timeline/budget/requirements against actual message phrasing and flags `ALIGNED`, `CAUTION`, or `MISMATCH` with *Stated*, *Observed*, and a crisp *Verdict*. |
+| **Call Sprint Cluster View** | Groups active `Hot` and `Warm` leads by `Location • Property Type` and generates a shared Call Sprint context brief (pricing benchmarks, common objections, talking points) for any batch with 2+ leads. |
+| **Prioritized Lead Queue (Supabase)** | Stores all leads in PostgreSQL, ranks them automatically by `priority_score` descending, and supports instant search plus `All / Hot / Warm / Cold` tier filtering. Includes a one-click **Load 8 sample leads** button when empty. |
+| **Grounded Follow-up Assistant** | Per-lead chat persisted in Supabase (`lead_messages`) and grounded in that lead's context, subtext signal, objections, and recent history. |
+| **Scannable, Restrained UI** | 3-panel master-detail workspace built for speed with **Queue**, **Call sprint**, and **Playbook** views. See [`DESIGN.md`](DESIGN.md) for the full design system. |
 
 ---
 
@@ -92,7 +96,11 @@ Defined in [`supabase/schema.sql`](supabase/schema.sql):
 | `GET /api/leads/:id` | Returns a single lead and its ordered `lead_messages` chat history. |
 | `DELETE /api/leads/:id` | Deletes a lead (cascades to its chat messages). |
 | `POST /api/leads/:id/chat` | Persists the user question, sends full lead context + history to Groq, persists and returns the assistant reply. |
-| `POST /api/leads/seed` | Inserts 6 realistic sample leads (spanning `Hot`, `Warm`, and `Cold`) if the `leads` table is currently empty. |
+| `POST /api/leads/:id/updates` | Logs a raw call/update note, re-evaluates score/breakdown/subtext/action/reply via Groq, saves an audit trail entry in `lead_updates`. |
+| `POST /api/leads/:id/rewrite` | Rewrites the lead's suggested response around a saved winning angle or counter-frame for an objection tag. |
+| `GET / POST /api/playbook` | Lists saved winning angles and saves new winning angles under normalized objection tags. |
+| `POST /api/clusters/brief` | Generates a shared Call Sprint context brief for a cluster of 2+ active `Hot`/`Warm` leads. |
+| `POST /api/leads/seed` | Inserts 8 enriched sample leads (with overlapping objections, 2 `MISMATCH` leads, 2 multi-lead clusters, sample audit entries, and sample playbook angles) if `leads` is empty. |
 
 ---
 

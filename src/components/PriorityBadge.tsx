@@ -1,4 +1,4 @@
-import type { PriorityTier } from "@/lib/types";
+import type { PriorityTier, SubtextStatus } from "@/lib/types";
 
 const TIER_STYLES: Record<
   PriorityTier,
@@ -16,6 +16,12 @@ const TIER_STYLES: Record<
     tag: "bg-[#F2F4F7] text-[#344054] border-[#D0D5DD]",
     scoreBox: "bg-[#475467] text-white",
   },
+};
+
+const SUBTEXT_STYLES: Record<SubtextStatus, string> = {
+  ALIGNED: "bg-[#EAF2EE] text-[#1B4D3E] border-[#C6DFD3]",
+  CAUTION: "bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA]",
+  MISMATCH: "bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]",
 };
 
 export function PriorityBadge({
@@ -56,5 +62,15 @@ export function ScoreBlock({
         {tier}
       </span>
     </div>
+  );
+}
+
+export function SubtextBadge({ status }: { status: SubtextStatus }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none ${SUBTEXT_STYLES[status]}`}
+    >
+      {status}
+    </span>
   );
 }

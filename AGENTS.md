@@ -11,14 +11,19 @@ Shared context and working rules for AI coding agents collaborating on **Leadboo
   - Database schema: [`supabase/schema.sql`](supabase/schema.sql)
 
 ## Architecture Map
-- `src/app/api/leads/route.ts` — `GET` ranked leads (`priority_score desc`), `POST` validate → Groq JSON analysis → insert to Supabase.
-- `src/app/api/leads/[id]/route.ts` — `GET` lead + ordered `lead_messages`, `DELETE` lead (cascade deletes messages).
+- `src/app/api/leads/route.ts` — `GET` ranked leads (`priority_score desc`), `POST` validate → Groq JSON analysis (with breakdown, subtext signal, objection tags, cluster key) → insert to Supabase.
+- `src/app/api/leads/[id]/route.ts` — `GET` lead + ordered `lead_messages` + `lead_updates` audit trail, `DELETE` lead (cascade deletes messages & updates).
 - `src/app/api/leads/[id]/chat/route.ts` — `POST` persist user message → Groq grounded reply using full lead context + last 12 messages → persist assistant reply.
-- `src/app/api/leads/seed/route.ts` — `POST` insert 6 demo leads **only** when `leads` table is empty.
-- `src/lib/groq.ts` — OpenAI-compatible Groq client (`GROQ_API_KEY`, `GROQ_BASE_URL`, `GROQ_MODEL`), 4-factor scoring rubric, Zod-validated JSON parsing, grounded chat prompt.
+- `src/app/api/leads/[id]/updates/route.ts` — `POST` log raw call note → Groq re-evaluate score/breakdown/subtext/action/reply → update `leads` + insert `lead_updates` audit entry.
+- `src/app/api/leads/[id]/rewrite/route.ts` — `POST` rewrite `suggested_response` using a playbook winning angle / counter-frame.
+- `src/app/api/playbook/route.ts` — `GET` saved winning angles, `POST` save a winning angle under a normalized objection tag.
+- `src/app/api/clusters/brief/route.ts` — `POST` generate shared Call Sprint context brief for 2+ active `Hot`/`Warm` leads.
+- `src/app/api/leads/seed/route.ts` — `POST` insert 8 enriched demo leads + sample audit entries + sample playbook angles **only** when `leads` table is empty.
+- `src/lib/groq.ts` — OpenAI-compatible Groq client (`GROQ_API_KEY`, `GROQ_BASE_URL`, `GROQ_MODEL`), 4-factor scoring rubric, subtext radar, re-evaluation, angle rewrite, cluster brief, and grounded chat prompts.
+- `src/lib/intelligence.ts` — Pure helpers for objection tag normalization, cross-lead frequency aggregation, default counter-frames, and Call Sprint clustering.
 - `src/lib/supabase.ts` — Lazy server-only Supabase singleton (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
-- `src/lib/types.ts` — Shared Zod schemas, TS interfaces, and DB row mappers (`mapLeadRow`, `mapMessageRow`).
-- `src/components/` — Client UI: `LeadDashboard`, `LeadBrief`, `LeadCopilot`, `LeadIntakeModal`, `PriorityBadge`.
+- `src/lib/types.ts` — Shared Zod schemas, TS interfaces, `deriveClusterKey`, and DB row mappers.
+- `src/components/` — Client UI: `LeadDashboard`, `LeadBrief`, `LeadCopilot`, `LeadIntakeModal`, `ClusterSprintView`, `PlaybookView`, `PriorityBadge`.
 
 ## Non-Negotiable Rules
 1. **Secrets stay server-side:** Never read `GROQ_API_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in client components. Never commit `.env.local`. Never place real keys in `.env.example`.
