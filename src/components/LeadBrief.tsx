@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Link2,
   Loader2,
   MessageSquare,
   Trash2,
@@ -54,6 +55,7 @@ export function LeadBrief({
   deleting,
 }: LeadBriefProps) {
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(true);
 
@@ -74,6 +76,17 @@ export function LeadBrief({
       await navigator.clipboard.writeText(lead.suggestedResponse);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      const url = `${window.location.origin}/?tab=queue&lead=${encodeURIComponent(lead.id)}`;
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 1800);
     } catch {
       // Ignore clipboard permission errors
     }
@@ -176,6 +189,21 @@ export function LeadBrief({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+            title="Copy direct link to this lead"
+          >
+            {linkCopied ? (
+              <Check className="h-3.5 w-3.5 text-accent" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {linkCopied ? "Copied" : "Copy link"}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={onOpenCopilot}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#C6DFD3] bg-[#EAF2EE] px-2.5 py-1.5 text-xs font-medium text-accent transition hover:bg-[#dcebe4]"
           >
@@ -219,7 +247,19 @@ export function LeadBrief({
             <span>{lead.buyingTimeline}</span>
             <span className="text-line-strong">·</span>
             <span>{lead.clusterKey}</span>
+            {lead.source && (
+              <>
+                <span className="text-line-strong">·</span>
+                <span>{lead.source}</span>
+              </>
+            )}
           </p>
+          {(lead.phone || lead.email) && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] font-mono text-ink-secondary">
+              {lead.phone && <span>{lead.phone}</span>}
+              {lead.email && <span>{lead.email}</span>}
+            </p>
+          )}
         </div>
       </div>
 
