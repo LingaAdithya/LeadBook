@@ -17,11 +17,12 @@ import { LeadBrief } from "./LeadBrief";
 import { LeadCopilot } from "./LeadCopilot";
 import { LeadIntakeModal } from "./LeadIntakeModal";
 import { McpSettingsModal } from "./McpSettingsModal";
+import { OverviewDashboard } from "./OverviewDashboard";
 import { PlaybookView } from "./PlaybookView";
-import { PriorityBadge } from "./PriorityBadge";
+import { PriorityBadge, ScoreMiniBar } from "./PriorityBadge";
 
 type FilterTier = "All" | PriorityTier;
-type WorkspaceTab = "queue" | "sprint" | "playbook";
+type WorkspaceTab = "overview" | "queue" | "sprint" | "playbook";
 
 export function LeadDashboard() {
   const router = useRouter();
@@ -35,13 +36,89 @@ export function LeadDashboard() {
   const [deleting, setDeleting] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("queue");
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("overview");
   const [filterTier, setFilterTier] = useState<FilterTier>("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const [focusedClusterKey, setFocusedClusterKey] = useState<string | null>(
+    null
+  );
+  const [focusedTag, setFocusedTag] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMcpOpen, setIsMcpOpen] = useState(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [mobileShowBrief, setMobileShowBrief] = useState(false);
+  const [urlHydrated, setUrlHydrated] = useState(false);
+
+  // Hydrate initial state from URL query params (refresh-safe & shareable)
+  useEffect(() => {
+    const applyParams = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const tab = sp.get("tab");
+      if (
+        tab === "overview" ||
+        tab === "queue" ||
+        tab === "sprint" ||
+        tab === "playbook"
+      ) {
+        setWorkspaceTab(tab);
+      } else if (sp.get("lead") || sp.get("tier")) {
+        setWorkspaceTab("queue");
+      } else {
+        setWorkspaceTab("overview");
+      }
+
+      const tier = sp.get("tier");
+      if (tier === "All" || tier === "Hot" || tier === "Warm" || tier === "Cold") {
+        setFilterTier(tier);
+      }
+
+      const leadParam = sp.get("lead");
+      if (leadParam) {
+        setSelectedId(leadParam);
+        setMobileShowBrief(true);
+      }
+
+      setIsCopilotOpen(sp.get("assistant") === "1");
+      setFocusedClusterKey(sp.get("cluster"));
+      setFocusedTag(sp.get("tag"));
+    };
+
+    applyParams();
+    setUrlHydrated(true);
+
+    window.addEventListener("popstate", applyParams);
+    return () => window.removeEventListener("popstate", applyParams);
+  }, []);
+
+  // Keep URL query params in sync without breaking static generation
+  useEffect(() => {
+    if (!urlHydrated) return;
+    const sp = new URLSearchParams();
+    if (workspaceTab !== "overview") sp.set("tab", workspaceTab);
+    if (workspaceTab === "queue") {
+      if (selectedId) sp.set("lead", selectedId);
+      if (filterTier !== "All") sp.set("tier", filterTier);
+      if (isCopilotOpen) sp.set("assistant", "1");
+    } else if (workspaceTab === "sprint" && focusedClusterKey) {
+      sp.set("cluster", focusedClusterKey);
+    } else if (workspaceTab === "playbook" && focusedTag) {
+      sp.set("tag", focusedTag);
+    }
+
+    const qs = sp.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [
+    urlHydrated,
+    workspaceTab,
+    selectedId,
+    filterTier,
+    isCopilotOpen,
+    focusedClusterKey,
+    focusedTag,
+  ]);
 
   const [messagesByLead, setMessagesByLead] = useState<
     Record<string, ChatMessage[]>
@@ -169,17 +246,47 @@ export function LeadDashboard() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isCopilotOpen]);
 
-  const handleLeadCreated = (lead: Lead) => {
-    setLeads((prev) =>
-      [lead, ...prev].sort((a, b) => b.priorityScore - a.priorityScore)
-    );
+  const handleLeadCreated = (
+    lead: Lead,
+    meta?: { deduplicated?: boolean; update?: LeadUpdate }
+  ) => {
+    setLeads((prev) => {
+      const without = prev.filter((l) => l.id !== lead.id);
+      return [lead, ...without].sort(
+        (a, b) => b.priorityScore - a.priorityScore
+      );
+    });
     setSelectedId(lead.id);
-    setMessagesByLead((prev) => ({ ...prev, [lead.id]: [] }));
-    setUpdatesByLead((prev) => ({ ...prev, [lead.id]: [] }));
+    if (meta?.deduplicated && meta.update) {
+      setUpdatesByLead((prev) => ({
+        ...prev,
+        [lead.id]: [meta.update!, ...(prev[lead.id] || [])],
+      }));
+    } else {
+      setMessagesByLead((prev) => ({ ...prev, [lead.id]: [] }));
+      setUpdatesByLead((prev) => ({ ...prev, [lead.id]: [] }));
+    }
     setFilterTier("All");
     setWorkspaceTab("queue");
     setMobileShowBrief(true);
     setIsCopilotOpen(false);
+  };
+
+  const handleBatchImported = (importedLeads: Lead[]) => {
+    setLeads((prev) => {
+      const byId = new Map(prev.map((l) => [l.id, l]));
+      for (const l of importedLeads) {
+        byId.set(l.id, l);
+      }
+      return Array.from(byId.values()).sort(
+        (a, b) => b.priorityScore - a.priorityScore
+      );
+    });
+    if (importedLeads[0]) {
+      setSelectedId(importedLeads[0].id);
+      setFilterTier("All");
+      setWorkspaceTab("queue");
+    }
   };
 
   const handleDeleteLead = async (id: string) => {
@@ -402,11 +509,26 @@ export function LeadDashboard() {
       {/* Top bar */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2 sm:h-12 sm:flex-nowrap sm:px-4 lg:px-5">
         <div className="flex items-center gap-3 sm:gap-5">
-          <span className="text-sm font-semibold tracking-tight text-ink">
+          <button
+            type="button"
+            onClick={() => setWorkspaceTab("overview")}
+            className="text-sm font-semibold tracking-tight text-ink hover:text-accent transition"
+          >
             Leadbook
-          </span>
+          </button>
 
           <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Workspace views">
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab("overview")}
+              className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
+                workspaceTab === "overview"
+                  ? "bg-subtle text-ink"
+                  : "text-ink-secondary hover:text-ink"
+              }`}
+            >
+              Overview
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -515,10 +637,37 @@ export function LeadDashboard() {
       )}
 
       {/* Workspace Body */}
-      {workspaceTab === "sprint" ? (
+      {workspaceTab === "overview" ? (
+        <div className="flex-1 overflow-hidden">
+          <OverviewDashboard
+            leads={leads}
+            objectionStats={objectionStats}
+            clusters={clusters}
+            loading={loadingLeads}
+            seeding={seeding}
+            onSeedDemo={handleSeedDemo}
+            onOpenNewLead={() => setIsModalOpen(true)}
+            onOpenLead={handleOpenLeadFromView}
+            onFilterQueue={(tier) => {
+              setFilterTier(tier);
+              setWorkspaceTab("queue");
+              setMobileShowBrief(false);
+            }}
+            onOpenCluster={(clusterKey) => {
+              setFocusedClusterKey(clusterKey);
+              setWorkspaceTab("sprint");
+            }}
+            onOpenPlaybookTag={(tag) => {
+              setFocusedTag(tag);
+              setWorkspaceTab("playbook");
+            }}
+          />
+        </div>
+      ) : workspaceTab === "sprint" ? (
         <div className="flex-1 overflow-hidden">
           <ClusterSprintView
             clusters={clusters}
+            focusedClusterKey={focusedClusterKey}
             onOpenLead={handleOpenLeadFromView}
             onGenerateBrief={handleGenerateClusterBrief}
           />
@@ -527,6 +676,7 @@ export function LeadDashboard() {
         <div className="flex-1 overflow-hidden">
           <PlaybookView
             stats={objectionStats}
+            focusedTag={focusedTag}
             onSaveWinningAngle={handleSaveWinningAngle}
             onOpenLead={handleOpenLeadFromView}
           />
@@ -654,6 +804,12 @@ export function LeadDashboard() {
                               {lead.buyingTimeline}
                             </span>
                           </div>
+                          <div className="mt-2">
+                            <ScoreMiniBar
+                              score={lead.priorityScore}
+                              tier={lead.priorityTier}
+                            />
+                          </div>
                         </button>
                       </li>
                     );
@@ -756,6 +912,7 @@ export function LeadDashboard() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onCreated={handleLeadCreated}
+        onBatchImported={handleBatchImported}
       />
 
       <McpSettingsModal

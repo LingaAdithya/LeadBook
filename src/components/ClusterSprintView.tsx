@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Check, Link2, Loader2 } from "lucide-react";
 import { formatObjectionTag } from "@/lib/intelligence";
 import type { ClusterBrief, LeadCluster } from "@/lib/types";
 import { PriorityBadge } from "./PriorityBadge";
 
 interface ClusterSprintViewProps {
   clusters: LeadCluster[];
+  focusedClusterKey?: string | null;
   onOpenLead: (leadId: string) => void;
   onGenerateBrief: (
     clusterKey: string,
@@ -17,12 +18,31 @@ interface ClusterSprintViewProps {
 
 export function ClusterSprintView({
   clusters,
+  focusedClusterKey,
   onOpenLead,
   onGenerateBrief,
 }: ClusterSprintViewProps) {
   const [briefs, setBriefs] = useState<Record<string, ClusterBrief>>({});
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorByKey, setErrorByKey] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!focusedClusterKey) return;
+    const el = document.getElementById(`cluster-${focusedClusterKey}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focusedClusterKey]);
+
+  const handleCopyClusterLink = async (clusterKey: string) => {
+    try {
+      const url = `${window.location.origin}/?tab=sprint&cluster=${encodeURIComponent(clusterKey)}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedKey(clusterKey);
+      setTimeout(() => setCopiedKey(null), 1600);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
 
   const multiClusters = clusters.filter((c) => c.leads.length >= 2);
   const singleClusters = clusters.filter((c) => c.leads.length === 1);
@@ -78,8 +98,13 @@ export function ClusterSprintView({
 
               return (
                 <section
+                  id={`cluster-${cluster.clusterKey}`}
                   key={cluster.clusterKey}
-                  className="rounded-md border border-line bg-surface"
+                  className={`rounded-md border bg-surface ${
+                    focusedClusterKey === cluster.clusterKey
+                      ? "border-accent ring-1 ring-accent/30"
+                      : "border-line"
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
                     <div>
@@ -91,17 +116,34 @@ export function ClusterSprintView({
                         {cluster.warmCount} warm
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={isLoading}
-                      onClick={() => handleGenerate(cluster)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition hover:bg-accent-hover disabled:opacity-50"
-                    >
-                      {isLoading && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      )}
-                      {brief ? "Refresh sprint brief" : "Generate sprint brief"}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyClusterLink(cluster.clusterKey)}
+                        className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+                        title="Copy link to this cluster"
+                      >
+                        {copiedKey === cluster.clusterKey ? (
+                          <Check className="h-3.5 w-3.5 text-accent" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {copiedKey === cluster.clusterKey ? "Copied" : "Copy link"}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => handleGenerate(cluster)}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition hover:bg-accent-hover disabled:opacity-50"
+                      >
+                        {isLoading && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {brief ? "Refresh sprint brief" : "Generate sprint brief"}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Common tags */}

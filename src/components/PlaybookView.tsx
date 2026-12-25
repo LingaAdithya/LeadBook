@@ -1,25 +1,45 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, Link2, Loader2 } from "lucide-react";
 import { normalizeObjectionTag } from "@/lib/intelligence";
 import type { ObjectionStat } from "@/lib/types";
 
 interface PlaybookViewProps {
   stats: ObjectionStat[];
+  focusedTag?: string | null;
   onSaveWinningAngle: (tag: string, text: string) => Promise<void>;
   onOpenLead: (leadId: string) => void;
 }
 
 export function PlaybookView({
   stats,
+  focusedTag,
   onSaveWinningAngle,
   onOpenLead,
 }: PlaybookViewProps) {
   const [newTag, setNewTag] = useState("");
   const [newAngle, setNewAngle] = useState("");
   const [saving, setSaving] = useState(false);
+  const [copiedTag, setCopiedTag] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusedTag) return;
+    const el = document.getElementById(`playbook-${focusedTag}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focusedTag]);
+
+  const handleCopyTagLink = async (tag: string) => {
+    try {
+      const url = `${window.location.origin}/?tab=playbook&tag=${encodeURIComponent(tag)}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedTag(tag);
+      setTimeout(() => setCopiedTag(null), 1600);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
@@ -100,8 +120,13 @@ export function PlaybookView({
           <div className="mt-6 space-y-3">
             {stats.map((stat) => (
               <section
+                id={`playbook-${stat.tag}`}
                 key={stat.tag}
-                className="rounded-md border border-line bg-surface p-4"
+                className={`rounded-md border bg-surface p-4 ${
+                  focusedTag === stat.tag
+                    ? "border-accent ring-1 ring-accent/30"
+                    : "border-line"
+                }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -112,7 +137,7 @@ export function PlaybookView({
                       {stat.tag}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 font-mono text-xs">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
                     <span className="rounded border border-line bg-canvas px-2 py-0.5 text-ink">
                       {stat.count} active lead{stat.count === 1 ? "" : "s"}
                     </span>
@@ -120,6 +145,19 @@ export function PlaybookView({
                       {stat.winningAngles.length} saved win
                       {stat.winningAngles.length === 1 ? "" : "s"}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyTagLink(stat.tag)}
+                      className="inline-flex items-center gap-1 rounded border border-line px-2 py-0.5 font-sans text-[11px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+                      title="Copy link to this objection"
+                    >
+                      {copiedTag === stat.tag ? (
+                        <Check className="h-3 w-3 text-accent" />
+                      ) : (
+                        <Link2 className="h-3 w-3" />
+                      )}
+                      {copiedTag === stat.tag ? "Copied" : "Link"}
+                    </button>
                   </div>
                 </div>
 
