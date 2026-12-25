@@ -204,6 +204,7 @@ export function LeadBrief({
           </button>
           <button
             type="button"
+            data-tour="ask-assistant-btn"
             onClick={onOpenCopilot}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#C6DFD3] bg-[#EAF2EE] px-2.5 py-1.5 text-xs font-medium text-accent transition hover:bg-[#dcebe4]"
           >

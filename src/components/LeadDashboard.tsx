@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2, LogOut, Plus, Search } from "lucide-react";
+import { HelpCircle, KeyRound, Loader2, LogOut, Plus, Search } from "lucide-react";
 import { buildLeadClusters, computeObjectionStats } from "@/lib/intelligence";
 import type {
   ChatMessage,
@@ -13,6 +13,7 @@ import type {
   PriorityTier,
 } from "@/lib/types";
 import { ClusterSprintView } from "./ClusterSprintView";
+import { FeatureSpotlight, type TourTab } from "./FeatureSpotlight";
 import { LeadBrief } from "./LeadBrief";
 import { LeadCopilot } from "./LeadCopilot";
 import { LeadIntakeModal } from "./LeadIntakeModal";
@@ -46,8 +47,39 @@ export function LeadDashboard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMcpOpen, setIsMcpOpen] = useState(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const [mobileShowBrief, setMobileShowBrief] = useState(false);
   const [urlHydrated, setUrlHydrated] = useState(false);
+
+  // Auto-open the guided feature spotlight once for first-time visitors
+  useEffect(() => {
+    try {
+      const seen = window.localStorage.getItem("leadbook_tour_seen");
+      if (!seen) {
+        const timer = window.setTimeout(() => setIsTourOpen(true), 450);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      window.localStorage.setItem("leadbook_tour_seen", "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleTourSwitchTab = useCallback((tab: TourTab) => {
+    setWorkspaceTab(tab);
+    if (tab === "queue") {
+      setMobileShowBrief(false);
+    }
+  }, []);
 
   // Hydrate initial state from URL query params (refresh-safe & shareable)
   useEffect(() => {
@@ -517,7 +549,11 @@ export function LeadDashboard() {
             Leadbook
           </button>
 
-          <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Workspace views">
+          <nav
+            data-tour="nav-tabs"
+            className="flex items-center gap-0.5 sm:gap-1"
+            aria-label="Workspace views"
+          >
             <button
               type="button"
               onClick={() => setWorkspaceTab("overview")}
@@ -550,6 +586,7 @@ export function LeadDashboard() {
             </button>
             <button
               type="button"
+              data-tour="tab-sprint"
               onClick={() => setWorkspaceTab("sprint")}
               className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
                 workspaceTab === "sprint"
@@ -567,6 +604,7 @@ export function LeadDashboard() {
             </button>
             <button
               type="button"
+              data-tour="tab-playbook"
               onClick={() => setWorkspaceTab("playbook")}
               className={`rounded-md px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
                 workspaceTab === "playbook"
@@ -592,6 +630,19 @@ export function LeadDashboard() {
           )}
           <button
             type="button"
+            onClick={() => {
+              setTourStep(0);
+              setIsTourOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+            title="Replay feature spotlight tour"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Tour</span>
+          </button>
+          <button
+            type="button"
+            data-tour="mcp-btn"
             onClick={() => setIsMcpOpen(true)}
             className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
             title="Agent / MCP API tokens"
@@ -601,6 +652,7 @@ export function LeadDashboard() {
           </button>
           <button
             type="button"
+            data-tour="new-lead-btn"
             onClick={() => setIsModalOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition hover:bg-accent-hover"
           >
@@ -685,6 +737,7 @@ export function LeadDashboard() {
         <div className="relative flex flex-1 overflow-hidden">
           {/* Left pane: ranked lead queue (full-width on mobile when brief closed) */}
           <aside
+            data-tour="queue-sidebar"
             className={`flex w-full shrink-0 flex-col border-r border-line bg-canvas md:w-72 lg:w-80 ${
               mobileShowBrief && activeLead ? "hidden md:flex" : "flex"
             }`}
@@ -826,7 +879,10 @@ export function LeadDashboard() {
                 mobileShowBrief ? "flex" : "hidden md:flex"
               }`}
             >
-              <section className="min-w-0 flex-1 overflow-hidden">
+              <section
+                data-tour="lead-brief"
+                className="min-w-0 flex-1 overflow-hidden"
+              >
                 <LeadBrief
                   lead={activeLead}
                   updates={updatesByLead[activeLead.id] || []}
@@ -918,6 +974,14 @@ export function LeadDashboard() {
       <McpSettingsModal
         isOpen={isMcpOpen}
         onClose={() => setIsMcpOpen(false)}
+      />
+
+      <FeatureSpotlight
+        isOpen={isTourOpen}
+        stepIndex={tourStep}
+        onStepChange={setTourStep}
+        onSwitchTab={handleTourSwitchTab}
+        onClose={handleCloseTour}
       />
     </div>
   );
