@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "./supabase";
 import { normalizeObjectionTag } from "./intelligence";
+import { logger } from "./logger";
 import type { Lead, LeadUpdate } from "./types";
 
 export interface RetrievedChunk {
@@ -131,9 +132,11 @@ export async function retrieveLeadContext(params: {
   limit?: number;
 }): Promise<{ chunks: RetrievedChunk[]; sources: string[] }> {
   const { lead, ownerId, query, limit = 4 } = params;
+  const startedAt = Date.now();
   const qLower = query.toLowerCase();
   const terms = tokenizeQuery(query);
   const candidates: RetrievedChunk[] = [];
+  let usedDbChunks = false;
 
   try {
     const supabase = getSupabaseClient();
@@ -150,6 +153,7 @@ export async function retrieveLeadContext(params: {
     const { data: dbChunks } = await chunkQuery;
 
     if (Array.isArray(dbChunks) && dbChunks.length > 0) {
+      usedDbChunks = true;
       for (const row of dbChunks as Array<{
         chunk_type: RetrievedChunk["chunkType"];
         tags: string[] | null;
@@ -252,6 +256,15 @@ export async function retrieveLeadContext(params: {
     .slice(0, limit);
 
   const sources = Array.from(new Set(selected.map((c) => c.label)));
+
+  logger.info("rag", "retrieve_ok", {
+    leadId: lead.id,
+    usedDbChunks,
+    candidateCount: candidates.length,
+    selectedCount: selected.length,
+    sources,
+    latencyMs: Date.now() - startedAt,
+  });
 
   return { chunks: selected, sources };
 }

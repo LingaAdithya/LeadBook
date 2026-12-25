@@ -1,5 +1,10 @@
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LeadDashboard } from "@/components/LeadDashboard";
 
 export default function HomePage() {
-  return <LeadDashboard />;
+  return (
+    <ErrorBoundary>
+      <LeadDashboard />
+    </ErrorBoundary>
+  );
 }

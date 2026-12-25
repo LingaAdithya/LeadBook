@@ -1,5 +1,6 @@
 import { analyzeLeadWithGroq, reEvaluateLeadWithNote } from "./groq";
 import { normalizeEmail, normalizePhone } from "./csv";
+import { logger } from "./logger";
 import { indexLeadChunks, indexLeadUpdateChunk } from "./rag";
 import { getSupabaseClient } from "./supabase";
 import {
@@ -88,6 +89,7 @@ export async function ingestLeadForOwner(
   ownerId: string,
   input: CreateLeadInput
 ): Promise<IngestResult> {
+  const startedAt = Date.now();
   const supabase = getSupabaseClient();
   const cleanEmail = normalizeEmail(input.email) || null;
   const cleanPhone = input.phone?.trim() || null;
@@ -165,6 +167,15 @@ export async function ingestLeadForOwner(
       indexLeadUpdateChunk(updatedLead.id, ownerId, updateEntry),
     ]);
 
+    logger.info("ingest", "lead_deduplicated", {
+      leadId: updatedLead.id,
+      source,
+      previousScore: existing.priorityScore,
+      newScore: updatedLead.priorityScore,
+      delta,
+      latencyMs: Date.now() - startedAt,
+    });
+
     return { lead: updatedLead, deduplicated: true, update: updateEntry };
   }
 
@@ -220,6 +231,15 @@ export async function ingestLeadForOwner(
 
   const lead = mapLeadRow(data as LeadRow);
   await indexLeadChunks(lead, ownerId);
+
+  logger.info("ingest", "lead_created", {
+    leadId: lead.id,
+    source,
+    priorityScore: lead.priorityScore,
+    priorityTier: lead.priorityTier,
+    subtextStatus: lead.subtextSignal.status,
+    latencyMs: Date.now() - startedAt,
+  });
 
   return { lead, deduplicated: false };
 }

@@ -16,6 +16,7 @@ import {
   computeHybridScoreBreakdown,
   OBJECTION_TAXONOMY,
 } from "./scoring";
+import { logger } from "./logger";
 import type { RetrievedChunk } from "./rag";
 
 interface GroqMessage {
@@ -29,6 +30,11 @@ interface GroqCompletionResponse {
       content?: string;
     };
   }>;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+  };
   error?: {
     message?: string;
   };
@@ -75,6 +81,8 @@ async function callGroq(
     body.response_format = { type: "json_object" };
   }
 
+  const startedAt = Date.now();
+  const tier = options.tier ?? "standard";
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -84,8 +92,17 @@ async function callGroq(
     body: JSON.stringify(body),
   });
 
+  const latencyMs = Date.now() - startedAt;
+
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
+    logger.error("groq", "completion_failed", {
+      model,
+      tier,
+      status: res.status,
+      latencyMs,
+      error: errText.slice(0, 240) || res.statusText,
+    });
     throw new Error(
       `Groq API error (${res.status}): ${errText || res.statusText}`
     );
@@ -95,8 +112,19 @@ async function callGroq(
   const content = data.choices?.[0]?.message?.content;
 
   if (!content) {
+    logger.error("groq", "empty_response", { model, tier, latencyMs });
     throw new Error("Groq returned an empty response.");
   }
+
+  logger.info("groq", "completion_ok", {
+    model,
+    tier,
+    latencyMs,
+    promptTokens: data.usage?.prompt_tokens,
+    completionTokens: data.usage?.completion_tokens,
+    totalTokens: data.usage?.total_tokens,
+    jsonMode: Boolean(options.jsonMode),
+  });
 
   return content;
 }
