@@ -25,22 +25,27 @@ export type SubtextSignal = z.infer<typeof SubtextSignalSchema>;
 
 export const CreateLeadInputSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
-  location: z.string().trim().min(1, "Location is required").max(160),
+  phone: z.string().trim().max(40).optional().default(""),
+  email: z.string().trim().max(160).optional().default(""),
+  source: z.string().trim().max(60).optional().default("Manual"),
+  location: z.string().trim().max(160).optional().default("Not specified"),
   propertyRequirement: z
     .string()
     .trim()
-    .min(1, "Property requirement is required")
-    .max(240),
-  budget: z.string().trim().min(1, "Budget is required").max(120),
+    .max(240)
+    .optional()
+    .default("Not specified"),
+  budget: z.string().trim().max(120).optional().default("Not specified"),
   buyingTimeline: z
     .string()
     .trim()
-    .min(1, "Buying timeline is required")
-    .max(120),
+    .max(120)
+    .optional()
+    .default("Not specified"),
   customerMessage: z
     .string()
     .trim()
-    .min(10, "Please provide a brief customer message or transcript")
+    .min(5, "Please provide a brief customer message or transcript")
     .max(5000),
 });
 export type CreateLeadInput = z.infer<typeof CreateLeadInputSchema>;
@@ -70,6 +75,9 @@ export type LeadAnalysis = z.infer<typeof LeadAnalysisSchema>;
 export interface Lead {
   id: string;
   name: string;
+  phone: string | null;
+  email: string | null;
+  source: string;
   location: string;
   propertyRequirement: string;
   budget: string;
@@ -180,6 +188,9 @@ export const ClusterBriefRequestSchema = z.object({
 export interface LeadRow {
   id: string;
   name: string;
+  phone?: string | null;
+  email?: string | null;
+  source?: string | null;
   location: string;
   property_requirement: string;
   budget: string;
@@ -272,6 +283,9 @@ export function mapLeadRow(row: LeadRow): Lead {
   return {
     id: row.id,
     name: row.name,
+    phone: row.phone || null,
+    email: row.email || null,
+    source: row.source || "Manual",
     location: row.location,
     propertyRequirement: row.property_requirement,
     budget: row.budget,

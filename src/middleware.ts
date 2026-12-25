@@ -5,11 +5,12 @@ const ACCESS_TOKEN_COOKIE = "lb_access_token";
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Allow login page, auth endpoints, MCP endpoint (uses Bearer token), and static assets
+  // Allow login page, auth endpoints, MCP & webhook endpoints (use Bearer token), and static assets
   if (
     pathname.startsWith("/login") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/mcp") ||
+    pathname.startsWith("/api/webhooks") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico")
   ) {

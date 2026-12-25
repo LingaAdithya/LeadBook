@@ -9,9 +9,12 @@ create table if not exists public.leads (
   name text not null,
   location text not null,
   property_requirement text not null,
-  budget text not null,
-  buying_timeline text not null,
+  budget text not null default 'Not specified',
+  buying_timeline text not null default 'Not specified',
   customer_message text not null,
+  phone text,
+  email text,
+  source text not null default 'Manual',
 
   -- AI Analysis output
   summary text not null,
@@ -39,11 +42,22 @@ create table if not exists public.leads (
 -- Backward-compatible column upgrades for existing tables
 alter table public.leads
   add column if not exists owner_id uuid references auth.users(id) on delete cascade,
+  add column if not exists phone text,
+  add column if not exists email text,
+  add column if not exists source text not null default 'Manual',
   add column if not exists score_breakdown jsonb not null default '[]'::jsonb,
   add column if not exists subtext_signal jsonb not null default '{"status":"ALIGNED","stated":"","observed":"","verdict":""}'::jsonb,
   add column if not exists objection_tags jsonb not null default '[]'::jsonb,
   add column if not exists cluster_key text,
   add column if not exists updated_at timestamptz not null default now();
+
+create index if not exists idx_leads_owner_email
+  on public.leads (owner_id, lower(email))
+  where email is not null;
+
+create index if not exists idx_leads_owner_phone
+  on public.leads (owner_id, phone)
+  where phone is not null;
 
 create index if not exists idx_leads_owner_priority
   on public.leads (owner_id, priority_score desc, created_at desc);
