@@ -1,122 +1,127 @@
 # Leadbook — Real-Estate Lead Desk
 
-**Leadbook** is a full-stack web application that helps real-estate sales teams triage high volumes of incoming leads in seconds. Paste a buyer inquiry or chat transcript, and Leadbook analyzes it with **Groq** (`openai/gpt-oss-120b` + `openai/gpt-oss-20b`), persists it in **Supabase (PostgreSQL)** scoped to each signed-in user, ranks it against the pipeline, and provides a crisp **RAG-grounded** follow-up assistant plus a scoped **MCP server** for external AI agents.
+**Leadbook** is an AI-powered real-estate lead triage platform that turns noisy inbound inquiries into ranked action briefs, recurring objection playbooks, and focused call sprints. It combines **Groq** multi-tier inference, **PostgreSQL-native hybrid retrieval**, **deterministic + LLM hybrid scoring**, and a scoped **MCP server** on top of **Supabase**.
+
+- **Live Demo:** `<YOUR_VERCEL_URL>`
+
+---
+
+## Product Preview
+
+> Add screenshots here once captured from your deployed app:
+> - **Overview Dashboard** — KPIs, priority distribution, subtext health, recurring objections
+> - **Lead Brief** — circular score breakdown, subtext radar, objection battlecard, audit trail
+> - **On-Demand RAG Assistant** — concise bulleted call prep and draft replies with source labels
+> - **MCP Settings** — scoped token generation and client configuration
 
 ---
 
 ## Core Features
 
-| Feature | Description |
+| Category | Capability |
 |---|---|
-| **Authentication & Workspace Isolation** | Email/password sign-in and account creation at `/login` via Supabase Auth (httpOnly session cookies + Next.js middleware). Every query is strictly scoped by `owner_id`. |
-| **Lead Intake & Real-World Ingestion** | Supports **Quick Paste** (paste raw WhatsApp/email/portal text → Groq `20b` auto-extracts fields), **Structured Form** (with `phone`, `email`, `source`, tolerates blank budget/timeline), **Bulk CSV Import** (RFC-4180 parser, sample CSV download, up to 15 rows/batch), and **`POST /api/webhooks/leads`** (Bearer-authenticated inbound JSON for Zapier/Meta/portals). Automatically deduplicates repeat inquiries by email, phone, or exact name + location into `lead_updates`. |
-| **Dynamic Score Re-ranking & Audit Trail** | Every lead shows a 4-factor score breakdown with 1-line reasons. Logging a call/update note re-evaluates the lead, refreshes its next action and reply, records a timestamped delta (`previous → new`), and re-ranks the queue automatically. |
-| **Objection Playbook & Micro-Battlecard** | Tracks recurring normalized objection tags across leads, lets reps mark suggested responses or chat replies as winning angles, and provides one-click reply rewrites around those angles. |
-| **Ghosting / Contradiction Radar** | Compares stated timeline, budget, and requirements against actual message phrasing and flags `ALIGNED`, `CAUTION`, or `MISMATCH` with *Stated*, *Observed*, and *Verdict*. |
-| **Call Sprint Cluster View** | Groups active `Hot` and `Warm` leads by `Location • Property Type` and generates a shared Call Sprint context brief (pricing benchmarks, common objections, talking points) for batches of 2+ leads. |
-| **Crisp RAG Follow-up Assistant** | Zero-external-key PostgreSQL `tsvector` + tag hybrid retriever (`lead_chunks`) fetches only the top 4 relevant chunks + matching Playbook wins per question. Outputs short bold-lead bullets or blockquote drafts rendered with XSS-safe markdown and source pills. |
-| **Scoped MCP Server (Bring-Your-Own-Agent)** | JSON-RPC 2.0 endpoint at `/api/mcp` authenticated via SHA-256 hashed, revocable Bearer tokens (`read` or `read_write` scopes) with allowlisted tools and full audit logging in `mcp_audit_logs`. |
+| **Dashboard & Pipeline Intelligence** | At-a-glance KPI cards, priority distribution, subtext radar health, top-ranked call queue, recurring objections chart, and deep-linked views. |
+| **Multi-channel Lead Ingestion** | Supports **Quick Paste** auto-extraction, a structured form (with optional contact/source fields), bulk CSV imports with per-row reporting, and an authenticated inbound webhook — all routed through a shared deduplication pipeline that logs repeat inquiries as updates. |
+| **Dynamic Scoring & Audit Trail** | Four-factor explainable score (`0–100`) mapped to `Hot / Warm / Cold`. Logging call notes re-evaluates the lead, refreshes the next action and draft reply, appends a timestamped score delta, and re-ranks the queue. |
+| **Objection Intelligence & Contradiction Detection** | Extracts normalized objection tags across leads, tracks frequency, surfaces counter-frames and saved winning angles with one-click reply rewrites, and flags `ALIGNED`, `CAUTION`, or `MISMATCH` subtext signals between stated details and buyer phrasing. |
+| **Call Sprint Clustering** | Groups active `Hot` and `Warm` leads by `Location • Property Type` and generates a shared segment brief (pricing benchmarks, common objections, talking points) for batches of 2+ leads. |
+| **RAG Assistant** | On-demand follow-up assistant grounded in the active lead and matching objection playbook wins, returning concise bullets or copy-ready drafts with retrieval source indicators. |
+| **Scoped MCP Integration** | JSON-RPC 2.0 MCP endpoint allowing external AI agents to query prioritized leads, search lead context, read playbooks/clusters, and (when permitted) log updates or save winning angles. |
+| **Authentication & Security** | Email/password authentication with protected routes and APIs, user-scoped data access, server-side secrets, and revocable scoped agent tokens. |
 
 ---
 
-## Architecture
+## System Architecture
 
 ```mermaid
 flowchart LR
-  USER["Browser (/login & Workspace)"]
+  USER["Salesperson (Browser)"]
   AGENT["External AI Agent (MCP Client)"]
-  MW["Next.js Middleware\n(Session Cookie Guard)"]
-  API["Next.js App Router API\n(Leads · Playbook · Clusters · Auth)"]
-  MCP["/api/mcp\n(JSON-RPC 2.0 · Scoped Bearer Token)"]
-  SCORE["Hybrid Scoring\n(src/lib/scoring.ts)"]
-  RAG["tsvector + Tag RAG\n(src/lib/rag.ts)"]
-  GROQ["Groq API\n(120b Standard / 20b Fast)"]
-  DB["Supabase PostgreSQL\n(leads, lead_chunks, updates, playbook, mcp_*)"]
+  APP["Next.js App Router\n(Auth Guard · API Routes)"]
+  MCP["/api/mcp\n(JSON-RPC 2.0)"]
+  PIPE["Shared Ingestion &\nHybrid Scoring"]
+  RAG["PostgreSQL-Native\nHybrid Retrieval"]
+  GROQ["Groq API\n(120B Standard / 20B Fast)"]
+  DB["Supabase\n(Auth + PostgreSQL)"]
 
-  USER --> MW --> API
+  USER --> APP
   AGENT --> MCP
-  API --> SCORE
-  API --> RAG
-  API --> GROQ
-  API --> DB
+  APP --> PIPE
+  APP --> RAG
+  APP --> GROQ
+  APP --> DB
   MCP --> RAG
   MCP --> GROQ
   MCP --> DB
 ```
 
----
-
-## Cost & Latency Optimization
-
-- **Model tiering:** Deep lead analysis, re-evaluation, and strategy chat use `GROQ_MODEL` (`openai/gpt-oss-120b`). Fast rewrites, tone tweaks, and Call Sprint briefs route to `GROQ_FAST_MODEL` (`openai/gpt-oss-20b`).
-- **Hybrid RAG (zero embedding API key):** `lead_chunks` uses Postgres `tsvector` + tag boosting (~5–20 ms inside Supabase, zero extra HTTP round trip). Designed behind `src/lib/rag.ts` so `pgvector` embeddings can be swapped in later if large PDF/brochure corpora are added.
-- **Tight context & output budgets:** Chat retrieves only top 4 chunks + last 4 messages verbatim with `max_tokens: 380`.
-- **Deterministic scoring:** 70 of 100 points (`timeline`, `budget`, `objections`) are computed in TypeScript (`0` tokens, zero drift).
+All ingestion channels share a single deduplicating pipeline before analysis and indexing. API routes and MCP tool calls execute exclusively on the server, keeping provider credentials out of the browser.
 
 ---
 
-## Security & Prompt-Injection Hardening
+## AI Engineering
 
-- **Server-only secrets:** `GROQ_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` never leave API routes.
-- **Strict `owner_id` scoping:** Every DB query and RAG lookup filters by the authenticated `owner_id` (session cookie or hashed MCP token) — never a client-supplied ID.
-- **Prompt-injection defenses:** Untrusted customer messages and call notes are wrapped in `<untrusted_customer_data>` delimiters; deterministic scoring caps/computes timeline & budget points so injected text cannot inflate scores; built-in chat has **zero tool execution**; responses render via XSS-safe [`SafeMarkdown.tsx`](src/components/SafeMarkdown.tsx) (no `dangerouslySetInnerHTML`).
-- **Least-privilege MCP:** Tokens are stored SHA-256 hashed (`mcp_tokens`), shown once on creation, revocable anytime, scoped (`read` vs `read_write`), limited to allowlisted tools (no delete, no SQL, no arbitrary fetch), and logged in `mcp_audit_logs`.
+### Hybrid Scoring & Prioritization Rubric (`0–100`)
+To avoid pure-LLM score drift and reduce token cost, Leadbook splits scoring between deterministic rules and focused model judgment:
 
----
-
-## Prioritization Rubric (0–100)
-
-| Factor | Weight | How It's Computed |
+| Factor | Weight | Computation |
 |---|---|---|
-| **Timeline urgency** | `0–35 pts` | Deterministic rules (`src/lib/scoring.ts`), capped on `MISMATCH` subtext |
-| **Intent & readiness** | `0–30 pts` | Groq judgment (`temperature: 0`) |
-| **Budget clarity** | `0–20 pts` | Deterministic rules (penalized on `budget-gap` tag) |
-| **Objection risk** | `0–15 pts` | Deterministic penalty from fixed taxonomy tags |
+| **Timeline urgency** | `0–35 pts` | Deterministic rules (capped on `MISMATCH` subtext) |
+| **Intent & readiness** | `0–30 pts` | Groq model judgment (`temperature: 0`) |
+| **Budget clarity** | `0–20 pts` | Deterministic rules (penalized on `budget-gap`) |
+| **Objection risk** | `0–15 pts` | Deterministic penalty from fixed objection taxonomy |
 
-- **Hot:** `75–100` · **Warm:** `45–74` · **Cold:** `0–44`
+Tiers: **Hot** (`75–100`) · **Warm** (`45–74`) · **Cold** (`0–44`)
 
----
+### Model Tiering (Cost Optimization)
+- **Standard model (`openai/gpt-oss-120b`):** Deep lead analysis, update re-evaluation, and strategy questions.
+- **Fast model (`openai/gpt-oss-20b`):** Quick-paste field extraction, reply rewrites, tone adjustments, and Call Sprint briefs.
 
-## Database Schema
+### PostgreSQL-Native Hybrid RAG
+Leadbook uses PostgreSQL-native hybrid retrieval combining full-text search (`tsvector`) and normalized objection-tag matching, eliminating the need for an external embedding service. Retrieval is scoped to the authenticated user and active lead, returning only the top relevant chunks plus matching playbook wins alongside a compact recent-turn window.
 
-Defined in [`supabase/schema.sql`](supabase/schema.sql) (safe to re-run on existing projects):
+### Prompt-Injection Mitigation
+- Untrusted buyer messages and call notes are separated from system instructions before model calls.
+- Deterministic scoring constrains timeline, budget, and objection weights in code so injected text cannot override priority math.
+- The built-in follow-up assistant is text-only (no tool execution or database write capabilities) and renders output through an XSS-safe markdown subset.
 
-- `public.leads` — Intake fields, AI brief, `score_breakdown`, `subtext_signal`, `objection_tags`, `cluster_key`, `owner_id`.
-- `public.lead_messages` — Per-lead follow-up chat history.
-- `public.lead_updates` — Score re-ranking audit trail (`previous_score`, `new_score`, `delta`, `reason`, `note`).
-- `public.objection_playbooks` — Saved winning angles per normalized objection tag.
-- `public.lead_chunks` — Generated `tsvector` + tag index for scoped RAG retrieval.
-- `public.mcp_tokens` & `public.mcp_audit_logs` — Hashed MCP tokens and per-call audit trail.
+### MCP Integration
+External agents connect over `/api/mcp` with scoped, revocable Bearer tokens:
+- **Read tools:** `list_leads`, `get_lead_brief`, `search_lead_context`, `get_objection_playbook`, `get_call_sprint_clusters`
+- **Write tools (`read_write` scope only):** `log_lead_update`, `save_winning_angle`
 
----
+### Key API Capabilities
+- **Lead ingestion & analysis:** Structured intake, Quick Paste field extraction, bulk CSV import, and authenticated webhook ingestion.
+- **Updates & re-ranking:** Call-note re-evaluation, audit-trail logging, and angle-based reply rewrites.
+- **RAG assistant:** Context-scoped follow-up chat returning source labels.
+- **MCP & token management:** JSON-RPC 2.0 tool interface plus per-user token creation and revocation.
 
-## API Endpoints
-
-| Method & Route | Purpose |
-|---|---|
-| `POST /api/auth/login` · `signup` · `logout` · `GET /api/auth/me` | Supabase Auth email/password session management (httpOnly cookies). |
-| `GET / POST /api/leads` | List ranked leads or create + hybrid-analyze + RAG-index a new lead. |
-| `GET / DELETE /api/leads/:id` | Fetch lead + messages + audit trail, or delete lead. |
-| `POST /api/leads/:id/chat` | RAG-grounded crisp follow-up chat with source pills. |
-| `POST /api/leads/:id/updates` | Log call note → re-evaluate → update lead + append audit entry + re-index RAG. |
-| `POST /api/leads/:id/rewrite` | Rewrite suggested reply around a playbook angle (uses fast model). |
-| `GET / POST /api/playbook` | List and save winning angles under normalized objection tags. |
-| `POST /api/clusters/brief` | Generate shared Call Sprint context brief for 2+ active leads (uses fast model). |
-| `POST /api/leads/extract` | Auto-extracts structured lead fields from messy raw WhatsApp/email/portal text (fast model). |
-| `POST /api/leads/import` | Bulk-imports portal CSV exports (up to 15 rows/batch) with automatic deduplication and per-row report. |
-| `POST /api/webhooks/leads` | Inbound webhook for Zapier, Meta Lead Ads, portals, or WhatsApp API (requires `read_write` Bearer token). |
-| `POST /api/leads/seed` | Load 8 enriched sample leads, audit entries, and playbook wins into an empty workspace. |
-| `POST /api/mcp` | JSON-RPC 2.0 MCP server (`initialize`, `tools/list`, `tools/call`). |
-| `GET / POST /api/mcp/tokens` · `DELETE /api/mcp/tokens/:id` | Create, list, and revoke scoped MCP Bearer tokens. |
+*(See developer documentation in `AGENTS.md` and `CONTRIBUTING.md` for detailed route contracts and architecture conventions.)*
 
 ---
 
-## MCP Tools
+## Security & Data Isolation
 
-Connect external agents via **MCP** button in the top bar (paste the generated JSON config with your Bearer token):
+- **Authentication:** Protected browser routes and API endpoints managed via Supabase Auth sessions.
+- **Ownership scoping:** Database queries and retrieval lookups are scoped to the authenticated user's `owner_id`.
+- **Token permissions:** MCP and webhook tokens are stored hashed, shown once at creation, revocable, scoped (`read` vs `read_write`), and recorded in an audit log.
+- **Server-only credentials:** Model and database service keys never reach the client bundle.
 
-- **Read tools (`read` or `read_write`):** `list_leads`, `get_lead_brief`, `search_lead_context`, `get_objection_playbook`, `get_call_sprint_clusters`
-- **Write tools (`read_write` only):** `log_lead_update`, `save_winning_angle`
+---
+
+## Tech Stack & Database
+
+- **Frontend / Backend:** Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS 3, Zod, `lucide-react`
+- **AI Inference:** Groq API (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`)
+- **Database & Auth:** Supabase (PostgreSQL + Auth)
+
+### Database Schema Overview (`supabase/schema.sql`)
+- `leads` — Lead intake, contact/source fields, AI analysis, priority score, subtext signal, tags, and cluster key.
+- `lead_messages` — Per-lead follow-up assistant conversation history.
+- `lead_updates` — Timestamped score re-ranking audit trail.
+- `objection_playbooks` — Saved winning angles grouped by normalized objection tag.
+- `lead_chunks` — PostgreSQL full-text (`tsvector`) and tag index for scoped RAG retrieval.
+- `mcp_tokens` & `mcp_audit_logs` — Hashed agent tokens and tool-call audit records.
 
 ---
 
@@ -126,8 +131,8 @@ Connect external agents via **MCP** button in the top bar (paste the generated J
    ```bash
    npm install
    ```
-2. **Database setup:** Run [`supabase/schema.sql`](supabase/schema.sql) in your Supabase **SQL Editor**.
-3. **Configure `.env.local`** (copy from [`.env.example`](.env.example), never commit `.env.local`):
+2. **Initialize database:** Run `supabase/schema.sql` in your Supabase SQL Editor.
+3. **Configure environment variables:** Copy `.env.example` to `.env.local` and fill in your credentials:
    ```env
    GROQ_API_KEY=gsk_your-groq-api-key
    GROQ_BASE_URL=https://api.groq.com/openai/v1
@@ -142,30 +147,25 @@ Connect external agents via **MCP** button in the top bar (paste the generated J
    ```bash
    npm run dev
    ```
-   Visit [http://localhost:3000](http://localhost:3000) → create an account at `/login` → click **Load 8 sample leads**.
+   Open [http://localhost:3000](http://localhost:3000), create an account at `/login`, and click **Load 8 sample leads**.
 
 ---
 
-## Key Technical Decisions
+## Known Limitations & Roadmap
 
-- **Hybrid deterministic + LLM scoring (`src/lib/scoring.ts`):** Keeping 70/100 points in TypeScript (`timeline`, `budget`, `objections`) prevents score drift across retries and stops prompt-injected customer messages from inflating priority.
-- **Zero-key `tsvector` + tag RAG (`src/lib/rag.ts`):** Runs inside Supabase in ~5–20 ms with zero extra API key or HTTP round trip. Abstracted behind a clean retriever interface so `pgvector` embeddings can be swapped in when large PDF/brochure corpora are added.
-- **Model tiering (`src/lib/groq.ts`):** Routes extraction, rewrites, and Call Sprint briefs to `openai/gpt-oss-20b`, reserving `openai/gpt-oss-120b` for deep analysis, re-evaluation, and strategy chat.
-- **Shared ingestion pipeline (`src/lib/ingest.ts`):** Form, Quick Paste, CSV import, and Webhook all pass through one deduplicating pipeline so repeat inquiries update existing leads instead of creating duplicates.
-
----
-
-## Known Limitations & Production Roadmap
-
-- **Synchronous CSV batches:** Bulk CSV imports process sequentially (capped at 15 rows/batch) to respect Groq free-tier rate limits. At production scale, move ingestion behind a background job queue with retry/backoff.
-- **Keyword/tag RAG vs. semantic vectors:** `tsvector` + normalized tags handle exact terms and common synonyms well, but pure paraphrases without matching tags would benefit from `pgvector` embeddings.
-- **No external read-only share links:** URL deep-links (`/?tab=queue&lead=<id>`, `?tab=sprint&cluster=...`, `?tab=playbook&tag=...`) require signing into the owning workspace. External broker sharing would add revocable `/share/<token>` links.
-- **Single-user workspace ownership:** Auth isolates each user by `owner_id`, without team/role hierarchies (`manager` vs `rep`) yet.
+- **Synchronous CSV imports:** Batches are capped and processed sequentially to stay within free-tier rate limits; production scale would use a background queue with retry/backoff.
+- **Keyword + tag retrieval vs. semantic vectors:** Full-text + tag matching works well for domain terms, but pure paraphrases without matching tags would benefit from `pgvector` embeddings.
+- **No external read-only share links:** Deep links require signing into the owning workspace.
+- **Single-user workspace ownership:** Data is isolated per user without team/role hierarchies (`manager` vs `rep`) yet.
 
 ---
 
-## Tech Stack & Design
+## AI Usage Disclosure
 
-- **Stack:** Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS 3, Zod, `lucide-react`, Groq API, Supabase (Auth + PostgreSQL).
-- **Design system:** Documented in [`DESIGN.md`](DESIGN.md) (warm-stone `#F6F5F1` canvas, `#FFFFFF` flat surfaces, `#E2DFD7` hairline borders, `#1B4D3E` forest-green accent, `IBM Plex Mono` tabular numerals).
-- **AI agent & contributor docs:** See [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Antigravity (AI coding assistant):** Used as a development assistant for code generation, scaffolding, debugging suggestions, refactoring assistance, and UI iteration. It supported implementation across the Next.js application, Groq integrations, Supabase Auth, PostgreSQL-based RAG, MCP server, ingestion pipelines, and documentation. AI-generated suggestions and code were treated as implementation inputs, not authoritative solutions.
+
+- **Engineering & Architecture (Author):** Product conception, requirements definition, system architecture, feature design, technology selection, data modelling, and engineering trade-offs were driven by the author. This included designing the hybrid deterministic + LLM scoring system, defining the multi-tier model routing strategy, structuring the shared lead ingestion pipeline, implementing user-scoped data access, designing the PostgreSQL retrieval approach, and establishing the MCP authentication, permissions, and tool boundaries. The author directed implementation, integrated components across the application, evaluated generated code, resolved integration issues, and refined the system through iterative testing.
+
+- **Design Reference:** UI principles and visual inspiration were drawn from `unslop-ui`, `unslop-anything`, and `avoid-ai-design`. The resulting interface, component composition, interaction patterns, and application-specific design decisions were adapted and refined for Leadbook.
+
+- **Verification & Responsibility:** The author reviewed the final implementation, validated application workflows, and took responsibility for the delivered functionality and technical decisions. TypeScript checks, ESLint, production builds, API integrations, authentication flows, data isolation, AI workflows, and live application behaviour were tested and reviewed before delivery.
