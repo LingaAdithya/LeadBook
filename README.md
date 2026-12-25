@@ -2,7 +2,7 @@
 
 **Leadbook** is an AI-powered real-estate lead triage platform that turns noisy inbound inquiries into ranked action briefs, recurring objection playbooks, and focused call sprints. It combines **Groq** multi-tier inference, **PostgreSQL-native hybrid retrieval**, **deterministic + LLM hybrid scoring**, and a scoped **MCP server** on top of **Supabase**.
 
-- **Live Demo:** `<YOUR_VERCEL_URL>`
+- **Live Demo:** `https://lead-book-weld.vercel.app`
 
 ---
 
