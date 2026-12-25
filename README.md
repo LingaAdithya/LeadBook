@@ -9,7 +9,7 @@
 | Feature | Description |
 |---|---|
 | **Authentication & Workspace Isolation** | Email/password sign-in and account creation at `/login` via Supabase Auth (httpOnly session cookies + Next.js middleware). Every query is strictly scoped by `owner_id`. |
-| **Lead Intake & Hybrid Classification** | Captures Name, Location, Property requirement, Budget, Buying timeline, and Customer message. Combines **deterministic code scoring** (timeline `/35`, budget `/20`, objection risk `/15`) with focused Groq intent extraction (`/30`) and a fixed objection tag taxonomy for low drift and lower token cost. |
+| **Lead Intake & Real-World Ingestion** | Supports **Quick Paste** (paste raw WhatsApp/email/portal text → Groq `20b` auto-extracts fields), **Structured Form** (with `phone`, `email`, `source`, tolerates blank budget/timeline), **Bulk CSV Import** (RFC-4180 parser, sample CSV download, up to 15 rows/batch), and **`POST /api/webhooks/leads`** (Bearer-authenticated inbound JSON for Zapier/Meta/portals). Automatically deduplicates repeat inquiries by email, phone, or exact name + location into `lead_updates`. |
 | **Dynamic Score Re-ranking & Audit Trail** | Every lead shows a 4-factor score breakdown with 1-line reasons. Logging a call/update note re-evaluates the lead, refreshes its next action and reply, records a timestamped delta (`previous → new`), and re-ranks the queue automatically. |
 | **Objection Playbook & Micro-Battlecard** | Tracks recurring normalized objection tags across leads, lets reps mark suggested responses or chat replies as winning angles, and provides one-click reply rewrites around those angles. |
 | **Ghosting / Contradiction Radar** | Compares stated timeline, budget, and requirements against actual message phrasing and flags `ALIGNED`, `CAUTION`, or `MISMATCH` with *Stated*, *Observed*, and *Verdict*. |
@@ -102,6 +102,9 @@ Defined in [`supabase/schema.sql`](supabase/schema.sql) (safe to re-run on exist
 | `POST /api/leads/:id/rewrite` | Rewrite suggested reply around a playbook angle (uses fast model). |
 | `GET / POST /api/playbook` | List and save winning angles under normalized objection tags. |
 | `POST /api/clusters/brief` | Generate shared Call Sprint context brief for 2+ active leads (uses fast model). |
+| `POST /api/leads/extract` | Auto-extracts structured lead fields from messy raw WhatsApp/email/portal text (fast model). |
+| `POST /api/leads/import` | Bulk-imports portal CSV exports (up to 15 rows/batch) with automatic deduplication and per-row report. |
+| `POST /api/webhooks/leads` | Inbound webhook for Zapier, Meta Lead Ads, portals, or WhatsApp API (requires `read_write` Bearer token). |
 | `POST /api/leads/seed` | Load 8 enriched sample leads, audit entries, and playbook wins into an empty workspace. |
 | `POST /api/mcp` | JSON-RPC 2.0 MCP server (`initialize`, `tools/list`, `tools/call`). |
 | `GET / POST /api/mcp/tokens` · `DELETE /api/mcp/tokens/:id` | Create, list, and revoke scoped MCP Bearer tokens. |
@@ -140,6 +143,24 @@ Connect external agents via **MCP** button in the top bar (paste the generated J
    npm run dev
    ```
    Visit [http://localhost:3000](http://localhost:3000) → create an account at `/login` → click **Load 8 sample leads**.
+
+---
+
+## Key Technical Decisions
+
+- **Hybrid deterministic + LLM scoring (`src/lib/scoring.ts`):** Keeping 70/100 points in TypeScript (`timeline`, `budget`, `objections`) prevents score drift across retries and stops prompt-injected customer messages from inflating priority.
+- **Zero-key `tsvector` + tag RAG (`src/lib/rag.ts`):** Runs inside Supabase in ~5–20 ms with zero extra API key or HTTP round trip. Abstracted behind a clean retriever interface so `pgvector` embeddings can be swapped in when large PDF/brochure corpora are added.
+- **Model tiering (`src/lib/groq.ts`):** Routes extraction, rewrites, and Call Sprint briefs to `openai/gpt-oss-20b`, reserving `openai/gpt-oss-120b` for deep analysis, re-evaluation, and strategy chat.
+- **Shared ingestion pipeline (`src/lib/ingest.ts`):** Form, Quick Paste, CSV import, and Webhook all pass through one deduplicating pipeline so repeat inquiries update existing leads instead of creating duplicates.
+
+---
+
+## Known Limitations & Production Roadmap
+
+- **Synchronous CSV batches:** Bulk CSV imports process sequentially (capped at 15 rows/batch) to respect Groq free-tier rate limits. At production scale, move ingestion behind a background job queue with retry/backoff.
+- **Keyword/tag RAG vs. semantic vectors:** `tsvector` + normalized tags handle exact terms and common synonyms well, but pure paraphrases without matching tags would benefit from `pgvector` embeddings.
+- **No external read-only share links:** URL deep-links (`/?tab=queue&lead=<id>`, `?tab=sprint&cluster=...`, `?tab=playbook&tag=...`) require signing into the owning workspace. External broker sharing would add revocable `/share/<token>` links.
+- **Single-user workspace ownership:** Auth isolates each user by `owner_id`, without team/role hierarchies (`manager` vs `rep`) yet.
 
 ---
 
